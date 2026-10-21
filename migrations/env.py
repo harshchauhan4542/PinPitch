@@ -21,6 +21,11 @@ def run_migrations_offline():
 
 def run_migrations_online():
     with engine.connect() as connection:
+        if connection.dialect.name == "sqlite":
+            # SQLite changes columns by copying the table and dropping the old one. With foreign keys on,
+            # that drop would cascade-delete every row pointing at the table (memberships, leads...).
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
         if connection.dialect.name == "postgresql":
             # Several containers may start at once: only one migrates, the others wait for it.
             from sqlalchemy import text

@@ -128,12 +128,30 @@ def current_workspace():
         m = db.query(Membership).filter_by(user_id=user.id, workspace_id=user.current_workspace_id).one_or_none()
     if m is None:
         m = db.query(Membership).filter_by(user_id=user.id).order_by(Membership.id).first()
-        if m:
-            user.current_workspace_id = m.workspace_id
-            db.commit()
+        if m is None:
+            m = _restore_workspace(user)
+        user.current_workspace_id = m.workspace_id
+        db.commit()
     if m:
         g.workspace, g.role = db.get(Workspace, m.workspace_id), m.role
     return g.workspace, g.role
+
+
+def _restore_workspace(user):
+    """A signed-in user must always have a workspace. Re-link the one they own, or create a fresh one.
+    Only workspaces whose owner_id is this user are ever re-linked, never anyone else's."""
+    import logging
+    ws = db.query(Workspace).filter_by(owner_id=user.id).order_by(Workspace.id).first()
+    if ws is None:
+        first = (user.name or user.email).split(" ")[0]
+        ws = Workspace(name=f"{first}'s workspace", owner_id=user.id, plan="free", settings={"my_name": user.name or ""})
+        db.add(ws)
+        db.flush()
+    m = Membership(workspace_id=ws.id, user_id=user.id, role="owner")
+    db.add(m)
+    db.flush()
+    logging.getLogger("app").warning("user %s had no workspace; linked workspace %s", user.id, ws.id)
+    return m
 
 
 def is_admin(user):
