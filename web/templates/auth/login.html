@@ -1,0 +1,14 @@
+{% extends "auth/layout.html" %}
+{% block title %}Sign in · {{ brand }}{% endblock %}
+{% block card %}
+<h1 class="display auth-title">Welcome back</h1>
+<p class="auth-sub">Sign in to pick up where you left off.</p>
+<form method="post" action="/login" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ next or '/app' }}">
+  <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required value="{{ email or '' }}" autofocus></div>
+  <div class="field"><label for="password" class="label-row"><span>Password</span><a href="/forgot">Forgot it?</a></label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn btn-ink btn-big btn-block" type="submit">Sign in</button>
+</form>
+<p class="auth-switch">New here? <a href="/signup">Create a free account</a></p>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "auth/layout.html" %}
+{% block title %}Reset your password · {{ brand }}{% endblock %}
+{% block card %}
+<h1 class="display auth-title">Reset your password</h1>
+<p class="auth-sub">Enter your account email and we'll send you a link to choose a new password.</p>
+<form method="post" action="/forgot" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required autofocus></div>
+  <button class="btn btn-ink btn-big btn-block" type="submit">Send reset link</button>
+</form>
+<p class="auth-switch"><a href="/login">Back to sign in</a></p>
+{% endblock %}

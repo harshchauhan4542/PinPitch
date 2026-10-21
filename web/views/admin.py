@@ -1,0 +1,61 @@
+"""Operator console for ADMIN_EMAILS: signups, plans, usage and platform Google spend."""
+from flask import Blueprint, flash, redirect, render_template, request
+from sqlalchemy import func, select
+
+from .. import plans
+from ..config import Config
+from ..database import db
+from ..models import Lead, Membership, Search, Subscription, User, Usage, Workspace
+from ..repo import month_key, platform_usage
+from ..security import admin_required
+
+bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+
+@bp.get("/")
+@admin_required
+def index():
+    month = month_key()
+    q = (request.args.get("q") or "").strip().lower()
+    stmt = (select(Workspace, User.email).join(User, User.id == Workspace.owner_id, isouter=True)
+            .order_by(Workspace.id.desc()).limit(200))
+    if q:
+        stmt = stmt.where(func.lower(User.email).contains(q) | func.lower(Workspace.name).contains(q))
+    rows = db.execute(stmt).all()
+    used = dict(db.execute(select(Usage.workspace_id, Usage.count).where(
+        Usage.period == month, Usage.metric == "leads")).all())
+    lookups = dict(db.execute(select(Usage.workspace_id, Usage.count).where(
+        Usage.period == month, Usage.metric == "places")).all())
+    members = dict(db.execute(select(Membership.workspace_id, func.count()).group_by(Membership.workspace_id)).all())
+    by_plan = dict(db.execute(select(Workspace.plan, func.count()).group_by(Workspace.plan)).all())
+    mrr = sum(plans.get(p).price_monthly * n for p, n in db.execute(
+        select(Subscription.plan, func.count()).where(Subscription.status == "active", Subscription.interval == "monthly")
+        .group_by(Subscription.plan)).all())
+    mrr += sum(round(plans.get(p).price_yearly / 12) * n for p, n in db.execute(
+        select(Subscription.plan, func.count()).where(Subscription.status == "active", Subscription.interval == "yearly")
+        .group_by(Subscription.plan)).all())
+    stats = {
+        "users": db.scalar(select(func.count()).select_from(User)),
+        "verified": db.scalar(select(func.count()).select_from(User).where(User.email_verified_at.is_not(None))),
+        "leads_total": db.scalar(select(func.count()).select_from(Lead)),
+        "searches_failed": db.scalar(select(func.count()).select_from(Search).where(Search.status == "failed")),
+        "places_month": platform_usage(db, "places"),
+        "places_cap": Config.PLATFORM_MONTHLY_PLACES_CAP,
+        "gemini_month": platform_usage(db, "gemini"),
+        "by_plan": by_plan, "mrr": mrr,
+    }
+    return render_template("admin/index.html", rows=rows, used=used, lookups=lookups, members=members,
+                           stats=stats, plans=plans.PLANS, q=q, month=month)
+
+
+@bp.post("/workspaces/<int:ws_id>/plan")
+@admin_required
+def set_plan(ws_id):
+    """Give a workspace a plan without billing (friends, pilots, refunds handled by hand)."""
+    ws = db.get(Workspace, ws_id)
+    plan = request.form.get("plan")
+    if ws and plan in plans.PLANS:
+        ws.plan, ws.comped = plan, plan != "free"
+        db.commit()
+        flash(f"{ws.name} is now on {plans.get(plan).name}.", "ok")
+    return redirect("/admin/")

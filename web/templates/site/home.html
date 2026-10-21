@@ -1,0 +1,203 @@
+{% extends "site/layout.html" %}
+{% block title %}{{ brand }}: find local businesses that need a website{% endblock %}
+{% block main %}
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy reveal">
+      <p class="eyebrow">For freelance web designers and small agencies</p>
+      <h1 class="display hero-title">Find businesses that <em class="mark">need a website.</em> Message them in one tap.</h1>
+      <p class="lead-text">Pick a business type and an area. {{ brand }} finds them on Google Maps, checks every website for real problems, and writes a short, honest WhatsApp message for each owner. You read it and press send.</p>
+      <div class="hero-cta">
+        <a class="btn btn-ink btn-big" href="/signup">Start free</a>
+        <a class="btn btn-line btn-big" href="#how">See how it works</a>
+      </div>
+      <p class="hero-small">30 new leads free every month. No card needed.</p>
+    </div>
+
+    <div class="hero-visual reveal" aria-label="Example of a lead and its message">
+      <div class="mock">
+        <div class="mock-top"><span></span><span></span><span></span><p>Example lead</p></div>
+        <p class="mock-sentence">Find <u>dentists</u> in <u>Indore</u> and bring me <u>20</u> new businesses.</p>
+        <div class="mock-lead">
+          <div class="mock-head">
+            <div>
+              <p class="mock-name">Smile Care Dental Clinic</p>
+              <p class="mock-meta">4.6 ★ from 212 reviews · Vijay Nagar</p>
+            </div>
+            <span class="stamp stamp-broken">Broken site</span>
+          </div>
+          <ul class="mock-issues">
+            <li>Website link on Google doesn't open</li>
+            <li>No WhatsApp button</li>
+            <li>Priority: High</li>
+          </ul>
+        </div>
+        <div class="mock-chat">
+          <p class="bubble">Hello, I'm Riya, I make websites for clinics here in Indore.
+Your website link on Google Maps isn't opening right now, so patients can't see your timings.
+I can make you a free homepage mock-up first, so you can see the idea before paying anything.
+Would you like me to send it? No problem if not.</p>
+          <div class="mock-actions"><span class="btn btn-wa btn-small">Open chat</span><span>You press send in WhatsApp</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="checks" aria-label="What every website check looks for">
+  <div class="wrap checks-inner">
+    <p>Every website is checked for</p>
+    <ul>
+      <li>No website at all</li><li>Only a Facebook or Justdial page</li><li>Broken or parked domain</li>
+      <li>Not mobile friendly</li><li>No HTTPS</li><li>Outdated design</li><li>No WhatsApp button</li><li>Slow on phones</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section" id="how">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="eyebrow">How it works</p>
+      <h2 class="display section-title">From a map search to a warm conversation, in four steps.</h2>
+    </div>
+    <ol class="steps">
+      <li class="step reveal">
+        <span class="step-n">1</span>
+        <h3>Find</h3>
+        <p>Choose a business type and a place: a whole city, or an exact spot on the map with a radius and pincode. Big areas are split into parts, so you get more than Google's usual 60 results.</p>
+        <div class="step-ui ui-find"><span>gyms</span> within <span>3 km</span> of <span>Hansi Gate</span></div>
+      </li>
+      <li class="step reveal">
+        <span class="step-n">2</span>
+        <h3>Check</h3>
+        <p>Each business's website is opened and checked for problems an owner actually cares about. Businesses that need you most, busy ones with no proper site, come first.</p>
+        <ul class="step-ui ui-check"><li class="bad">No mobile layout</li><li class="bad">No HTTPS</li><li class="good">Loads in 1.2 s</li></ul>
+      </li>
+      <li class="step reveal">
+        <span class="step-n">3</span>
+        <h3>Write</h3>
+        <p>AI writes a short message that mentions one true thing about that business and your free offer. No templates that sound like spam. Edit anything before you send.</p>
+        <div class="step-ui ui-lang"><span aria-pressed="true">English</span><span>हिन्दी</span><span>Hinglish</span></div>
+      </li>
+      <li class="step reveal">
+        <span class="step-n">4</span>
+        <h3>Send and track</h3>
+        <p>One tap opens WhatsApp with the message ready. Mark it sent, note what they replied, and get a follow-up reminder after four days if they haven't answered.</p>
+        <div class="step-ui ui-tally"><span><b>20</b>found</span><span><b>15</b>sent</span><span><b>4</b>replied</span><span><b>1</b>won</span></div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section section-alt" id="features">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="eyebrow">Features</p>
+      <h2 class="display section-title">Everything between "who should I contact?" and "they replied".</h2>
+    </div>
+    <div class="features">
+      <article class="feature reveal">
+        <h3>Search an exact area</h3>
+        <p>Drop a pin, set a radius and an optional pincode. Businesses outside your circle are left out, so you only contact places you can actually serve.</p>
+      </article>
+      <article class="feature reveal">
+        <h3>Website checks you can trust</h3>
+        <p>Plain-English findings like "the website link doesn't open" or "only a Facebook page", plus notes for you on the platform and age of the site.</p>
+      </article>
+      <article class="feature reveal">
+        <h3>Messages that sound like you</h3>
+        <p>Written from your name, city, services and free offer. Every message takes a different angle, so twenty messages never read like one template.</p>
+      </article>
+      <article class="feature reveal">
+        <h3>Best leads first</h3>
+        <p>A priority score weighs how much they need a site against how established they are. Landlines that probably aren't on WhatsApp are flagged.</p>
+      </article>
+      <article class="feature reveal">
+        <h3>Follow-ups without the mess</h3>
+        <p>One follow-up when it's due, never more. Anyone who says "not interested" goes on your do-not-contact list and is skipped in every future search.</p>
+      </article>
+      <article class="feature reveal">
+        <h3>History you can learn from</h3>
+        <p>Every search is saved with how many you found, contacted, heard back from and won. Export any list to Excel with clickable WhatsApp links.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap safe reveal">
+    <div>
+      <p class="eyebrow">Your number stays safe</p>
+      <h2 class="display section-title">No bots. You press send.</h2>
+      <p class="lead-text">Tools that blast WhatsApp messages from a normal number get it banned. {{ brand }} prepares everything and then steps aside: each chat opens in your own WhatsApp, and you send it yourself, at a human pace.</p>
+    </div>
+    <ul class="safe-list">
+      <li><b>A daily target.</b> Start at 10 to 15 messages a day and grow slowly. The app tells you when you've reached today's number.</li>
+      <li><b>Business hours only.</b> You're warned before messaging outside working hours, when messages are most often ignored or reported.</li>
+      <li><b>One follow-up.</b> If someone doesn't reply, you get one gentle reminder to follow up. Then they're left alone.</li>
+      <li><b>"No" means never again.</b> Not-interested numbers are blocked from every future search automatically.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <p class="eyebrow">Who it's for</p>
+      <h2 class="display section-title">Built for people who sell websites to local businesses.</h2>
+    </div>
+    <div class="cases">
+      <article class="case reveal">
+        <p class="case-who">Freelancer in a smaller city</p>
+        <h3>Find this month's clients close to home.</h3>
+        <p>Search gyms within 3 km of where you live, start with the twelve that have no website, and send fifteen messages a day between other work.</p>
+      </article>
+      <article class="case reveal">
+        <p class="case-who">Small studio</p>
+        <h3>Keep the pipeline full without a cold-calling team.</h3>
+        <p>Run one search a week per industry, see which ones reply best, and share leads with a teammate in the same workspace.</p>
+      </article>
+      <article class="case reveal">
+        <p class="case-who">Selling one specific fix</p>
+        <h3>Offer the exact fix a business needs.</h3>
+        <p>Filter for salons whose site isn't mobile friendly or has no WhatsApp button, and pitch that one improvement instead of a full rebuild.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="pricing">
+  <div class="wrap">
+    <div class="section-head center reveal">
+      <p class="eyebrow">Pricing</p>
+      <h2 class="display section-title">Start free. Upgrade when it's bringing you clients.</h2>
+    </div>
+    {% include "site/_pricing.html" %}
+    <p class="center"><a class="btn-text" href="/pricing#compare">Compare every plan in detail</a></p>
+  </div>
+</section>
+
+<section class="section section-alt" id="faq">
+  <div class="wrap faq-grid">
+    <div class="section-head reveal">
+      <p class="eyebrow">FAQ</p>
+      <h2 class="display section-title">Questions, answered.</h2>
+      <p class="muted">Something else? Write to <a href="mailto:{{ legal.email }}">{{ legal.email }}</a>.</p>
+    </div>
+    <div class="faq">
+      {% for q, a in faq %}
+      <details class="qa"><summary>{{ q }}</summary><p>{{ a }}</p></details>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="wrap cta-inner reveal">
+    <h2 class="display">Your next client is already on Google Maps.</h2>
+    <p class="lead-text">Run your first search in under a minute. 30 new leads free, every month.</p>
+    <a class="btn btn-accent btn-big" href="/signup">Start free</a>
+  </div>
+</section>
+{% endblock %}

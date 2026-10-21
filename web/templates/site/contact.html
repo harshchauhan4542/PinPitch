@@ -1,0 +1,19 @@
+{% extends "site/layout.html" %}
+{% block title %}Contact · {{ brand }}{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap"><p class="eyebrow">Contact</p><h1 class="display">Talk to a person.</h1>
+<p class="lead-text" style="max-width:36em">Questions about plans, billing, your data, or something not working? Email us and we'll reply within one working day.</p></div></section>
+<article class="wrap prose">
+  <div class="callout">
+    <p><strong>Email:</strong> <a href="mailto:{{ legal.email }}">{{ legal.email }}</a></p>
+    <p><strong>Business:</strong> {{ legal.name }}</p>
+    <p style="margin-bottom:0"><strong>Address:</strong> {{ legal.address }}</p>
+  </div>
+  <h2>Before you write</h2>
+  <ul>
+    <li>Billing: include your workspace name and the payment date.</li>
+    <li>A search that failed: include what you searched for and roughly when.</li>
+    <li>Your data: you can export leads from the app, and delete your account from Account settings.</li>
+  </ul>
+</article>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/auth.css?v={{ version }}"><meta name="robots" content="noindex">{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block body %}
+<div class="auth-grid">
+  <main class="auth-main">
+    <a class="logo" href="/">{% include "_logo.html" %}<span>{{ brand }}</span></a>
+    <div class="auth-card">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, m in messages %}<p class="notice notice-{{ 'ok' if cat == 'ok' else 'error' }}" role="alert">{{ m }}</p>{% endfor %}
+      {% endwith %}
+      {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+      {% block card %}{% endblock %}
+    </div>
+    <p class="auth-foot"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Help</a></p>
+  </main>
+  <aside class="auth-side" aria-hidden="true">
+    <div class="auth-side-inner">
+      <p class="auth-quote">"Saw your clinic on Google Maps. The website link there isn't opening right now, so patients can't see your timings."</p>
+      <p class="auth-caption">One true detail, written for one business. That's the message that gets a reply.</p>
+      <ul class="auth-points">
+        <li>Find businesses by area, radius or pincode</li>
+        <li>Every website checked for real problems</li>
+        <li>You send it from your own WhatsApp</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+{% endblock %}

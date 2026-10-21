@@ -1,0 +1,55 @@
+{% extends "site/legal/_layout.html" %}
+{% block title %}Privacy policy · {{ brand }}{% endblock %}
+{% block heading %}Privacy policy{% endblock %}
+{% block content %}
+<p>This policy explains what personal data {{ legal.name }} collects when you use {{ brand }}, why, and the choices you have. We follow the Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
+
+<h2>Data we collect about you</h2>
+<ul>
+  <li><strong>Account details:</strong> your name, email address and a scrambled (hashed) version of your password. We never store your password itself.</li>
+  <li><strong>Profile used in messages:</strong> the name, studio name, city, services, offer and portfolio link you enter.</li>
+  <li><strong>Usage:</strong> searches you run, counts of leads and messages, and basic technical logs (IP address, browser, time of request) used for security and to prevent abuse.</li>
+  <li><strong>Billing:</strong> your plan and subscription status. Card, UPI and bank details are collected and stored by Razorpay, not by us.</li>
+</ul>
+
+<h2>Data about businesses you find</h2>
+<p>Search results contain business information that the businesses themselves published on Google Maps and their websites: business name, phone number, address, website, rating and category. You decide which businesses to contact. You're responsible for contacting them lawfully and for honouring requests to stop.</p>
+
+<h2>Why we use it</h2>
+<ul>
+  <li>To run the Service: searches, website checks, message drafting, history and exports.</li>
+  <li>To keep accounts secure and prevent abuse, such as rate limits and spotting fake sign-ups.</li>
+  <li>To bill you and send account emails (verification, password reset, invites, billing notices).</li>
+  <li>We don't sell your data, and we don't use it for advertising.</li>
+</ul>
+
+<h2>Who we share it with</h2>
+<p>We use these service providers (processors), only for the purposes above:</p>
+<ul>
+  <li><strong>Google</strong> (Places API for business search, Gemini API for message drafting, Cloud hosting). Business details and your profile text are sent to Gemini to write messages.</li>
+  <li><strong>Razorpay</strong> for payments and subscriptions.</li>
+  <li><strong>Our email provider</strong> for account emails.</li>
+  <li><strong>Our database and hosting providers</strong>, which store data in secured data centres.</li>
+</ul>
+<p>Some providers process data outside India, as the DPDP Act allows. Other customers can never see your workspace: searches, leads, messages and replies are private to the members of your workspace.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+  <li>Account and workspace data: while your account is open. When you delete your account, your workspace data is deleted straight away and removed from backups within 90 days.</li>
+  <li>Cached Google search results: up to 30 days.</li>
+  <li>Billing records: as long as tax law requires (usually 8 years).</li>
+  <li>Security logs: up to 90 days.</li>
+</ul>
+
+<h2>Your rights</h2>
+<p>You can access, correct and export your data from the app, and delete your account from Account settings. You can also email us to exercise any right under the DPDP Act, including withdrawing consent and nominating someone to act for you. We'll respond within 30 days.</p>
+
+<h2>Security</h2>
+<p>Connections are encrypted with HTTPS. Passwords are hashed with scrypt. Each workspace's data is separated in the database, and access is checked on every request. No system is perfectly secure: if a breach affects your data, we'll tell you and the Data Protection Board as the law requires.</p>
+
+<h2>Cookies</h2>
+<p>We use one essential cookie to keep you signed in. We don't use advertising or tracking cookies.</p>
+
+<h2>Grievance officer</h2>
+<p>{{ legal.grievance }}, {{ legal.email }}. If you're not satisfied with our response, you may complain to the Data Protection Board of India.</p>
+{% endblock %}

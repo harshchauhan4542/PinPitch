@@ -1,0 +1,10 @@
+{% extends "site/layout.html" %}
+{% block main %}
+<section class="page-head"><div class="wrap"><p class="eyebrow">Legal</p><h1 class="display">{% block heading %}{% endblock %}</h1></div></section>
+<article class="wrap prose">
+  <p class="updated">Last updated: 21 October 2026</p>
+  {% block content %}{% endblock %}
+  <h2>Contact</h2>
+  <p>{{ legal.name }}<br>{{ legal.address }}<br>Email: <a href="mailto:{{ legal.email }}">{{ legal.email }}</a></p>
+</article>
+{% endblock %}

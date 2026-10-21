@@ -3,5 +3,11 @@ requests>=2.31
 beautifulsoup4>=4.12
 python-dotenv>=1.0
 google-genai>=1.0
+google-auth>=2.30
 openpyxl>=3.1
 phonenumbers>=8.13
+SQLAlchemy>=2.0.30
+alembic>=1.13
+psycopg[binary]>=3.2
+gunicorn>=22.0; platform_system != "Windows"
+tzdata>=2024.1

@@ -1,0 +1,11 @@
+{% extends "auth/layout.html" %}
+{% block title %}Choose a new password · {{ brand }}{% endblock %}
+{% block card %}
+<h1 class="display auth-title">Choose a new password</h1>
+<p class="auth-sub">You'll be signed out on every other device.</p>
+<form method="post" action="/reset/{{ token }}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field"><label for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" autofocus><p class="field-help">At least 8 characters.</p></div>
+  <button class="btn btn-ink btn-big btn-block" type="submit">Save and sign in</button>
+</form>
+{% endblock %}

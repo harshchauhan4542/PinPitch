@@ -5,53 +5,29 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const CSRF = document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const num = (n) => Number(n || 0).toLocaleString("en-IN");
+  const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
-  const TYPES = {
-    none: "No website",
-    social: "Social page only",
-    broken: "Broken site",
-    weak: "Weak site",
-    ok: "Site is fine",
-  };
-  const STATUS = {
-    new: "Not contacted",
-    sent: "Sent",
-    followed_up: "Followed up",
-    replied: "Replied",
-    won: "Won",
-    no: "Not interested",
-    skipped: "Skipped",
-  };
-  const IDEAS = [
-    "real estate agents", "dentists", "clinics", "salons", "gyms", "restaurants", "cafes", "bakeries", "coaching classes",
-    "boutiques", "interior designers", "CA firms", "photographers", "hotels",
-    "pet shops", "opticians", "yoga studios", "car repair",
-  ];
+  const TYPES = { none: "No website", social: "Social page only", broken: "Broken site", weak: "Weak site", ok: "Site is fine" };
+  const STATUS = { new: "Not contacted", sent: "Sent", followed_up: "Followed up", replied: "Replied", won: "Won", no: "Not interested", skipped: "Skipped" };
+  const IDEAS = ["real estate agents", "dentists", "clinics", "salons", "gyms", "restaurants", "cafes", "bakeries", "coaching classes",
+    "boutiques", "interior designers", "CA firms", "photographers", "hotels", "pet shops", "opticians", "yoga studios", "car repair"];
+  const VIEWS = ["overview", "welcome", "find", "campaigns", "leads", "send", "settings", "team", "billing", "account"];
 
   const state = {
-    status: null,
-    settings: null,
+    me: null, status: null, settings: null,
     filters: { type: "", status: "", q: "", sort: "priority", search: "" },
-    leads: [],
-    queue: [],
-    followups: [],
-    qIndex: 0,
-    awaitingSent: null,
-    drawerLead: null,
-    pollTimer: null,
-    view: "find",
-    center: null,        // {lat, lng}
-    radius: 2,
-    placeLabel: "",
-    map: null,
-    historyFilter: "",
-    historyQ: "",
+    leads: [], queue: [], followups: [], qIndex: 0, awaitingSent: null, drawerLead: null,
+    pollTimer: null, view: "overview", historyFilter: "", historyQ: "",
+    mode: "city", center: null, radius: 2, placeLabel: "", map: null, circle: null, marker: null,
+    billingInterval: "monthly",
   };
 
   // ---------- helpers ----------
 
   async function api(path, opts = {}) {
-    const init = { method: opts.method || "GET", headers: {} };
+    const init = { method: opts.method || "GET", headers: { "X-CSRF-Token": CSRF }, credentials: "same-origin" };
     if (opts.body !== undefined) {
       init.headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(opts.body);
@@ -60,40 +36,35 @@
     try {
       res = await fetch(path, init);
     } catch {
-      throw new Error("Can't reach the engine. Is python run.py still running?");
+      throw new Error("Can't reach the server. Check your internet connection.");
     }
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && data.locked) showLock();
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (data.auth && (res.status === 401 || res.status === 403)) {
+      location.href = `/login?next=${encodeURIComponent("/app" + location.hash)}`;
+      throw new Error("Please sign in again.");
+    }
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.data = data;
+      err.status = res.status;
+      throw err;
+    }
     return data;
   }
 
-  function showLock() {
-    $("#lock").hidden = false;
-    setTimeout(() => $("#lock-pass").focus(), 50);
-  }
-
-  async function unlock(e) {
-    e.preventDefault();
-    try {
-      await api("/api/auth/login", { method: "POST", body: { password: $("#lock-pass").value } });
-      $("#lock").hidden = true;
-      $("#lock-pass").value = "";
-      $("#lock-error").textContent = "";
-      route();
-    } catch (err) {
-      $("#lock-error").textContent = err.message;
-    }
-  }
-
   let toastTimer;
-  function toast(msg, isError = false) {
+  function toast(msg, isError = false, link = null) {
     const t = $("#toast");
-    t.textContent = msg;
+    t.innerHTML = esc(msg) + (link ? ` <a href="${esc(link.href)}">${esc(link.text)}</a>` : "");
     t.classList.toggle("error", isError);
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.hidden = true), isError ? 6000 : 3000);
+    toastTimer = setTimeout(() => (t.hidden = true), isError || link ? 7000 : 3200);
+  }
+  function fail(e) {
+    if (e?.data?.upgrade) return toast(e.message, true, { href: "#billing", text: "See plans" });
+    if (e?.data?.verify) return toast(e.message, true, { href: "#account", text: "Resend link" });
+    toast(e.message || String(e), true);
   }
 
   function autoGrow(el) {
@@ -101,108 +72,147 @@
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight + 4}px`;
   }
-
   function debounce(fn, ms) {
     let id;
-    return (...args) => {
-      clearTimeout(id);
-      id = setTimeout(() => fn(...args), ms);
-    };
+    return (...args) => { clearTimeout(id); id = setTimeout(() => fn(...args), ms); };
   }
-
   const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
 
   function waLink(digits, text) {
     if (!digits) return "";
     const t = encodeURIComponent(text || "");
-    return state.settings?.link_style === "app"
-      ? `whatsapp://send?phone=${digits}&text=${t}`
-      : `https://wa.me/${digits}?text=${t}`;
+    return state.settings?.link_style === "app" ? `whatsapp://send?phone=${digits}&text=${t}` : `https://wa.me/${digits}?text=${t}`;
   }
-
   function openWhatsApp(link) {
     if (!link) return toast("This lead has no phone number.", true);
     if (link.startsWith("whatsapp:")) window.location.href = link;
     else window.open(link, "_blank", "noopener");
   }
-
   function daysAgo(iso) {
     if (!iso) return "";
     const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
     return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
   }
-
   function shortDate(iso) {
     if (!iso) return "";
     return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   }
-
+  function longDate(iso) {
+    return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+  }
   function area(address) {
     if (!address) return "";
     const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
     return parts.length > 3 ? parts.slice(-4, -2).join(", ") : parts.slice(0, 2).join(", ");
   }
-
-  function stamp(type) {
-    return type ? `<span class="stamp stamp-${esc(type)}">${esc(TYPES[type] || type)}</span>` : "";
-  }
-
+  const stamp = (type) => (type ? `<span class="stamp stamp-${esc(type)}">${esc(TYPES[type] || type)}</span>` : "");
   function sourceLabel(src) {
     if (!src) return "";
-    if (src.startsWith("gemini:") || src.startsWith("ai:")) return `Written by AI (${src.split(":")[1]})`;
-    if (src === "template") return "Template message (Gemini unavailable)";
+    if (src.startsWith("gemini:") || src.startsWith("ai:")) return "Written by AI";
+    if (src === "template") return "Template message (AI was busy)";
     if (src === "edited") return "Edited by you";
     return src;
   }
+  const isOwner = () => state.me?.workspace.role === "owner";
 
-  // ---------- status / header ----------
+  // ---------- shell: sidebar, usage, banner ----------
+
+  function renderShell() {
+    const me = state.me;
+    $("#acct-name").textContent = me.user.name || me.user.email;
+    const ws = $("#ws-switch");
+    if (me.workspaces.length > 1) {
+      ws.innerHTML = `<label class="sr-only" for="ws-select">Workspace</label><select id="ws-select">${me.workspaces.map((w) =>
+        `<option value="${w.id}" ${w.id === me.workspace.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>`;
+      $("#ws-select").addEventListener("change", async (e) => {
+        try { await api("/api/workspaces/switch", { method: "POST", body: { id: Number(e.target.value) } }); location.hash = "#overview"; location.reload(); }
+        catch (err) { fail(err); }
+      });
+    } else {
+      ws.innerHTML = `<span class="ws-name" title="Workspace">${esc(me.workspace.name)}</span>`;
+    }
+    renderUsage(me.usage, me.plan);
+    renderBanner();
+  }
+
+  function renderUsage(u, plan) {
+    if (!u || !plan) return;
+    $("#uc-plan").textContent = `${plan.name} plan`;
+    $("#uc-num").textContent = `${num(u.leads_used)} / ${num(u.leads_limit)}`;
+    const pct = Math.min(100, (u.leads_used / Math.max(1, u.leads_limit)) * 100);
+    $("#uc-meter").style.width = `${pct}%`;
+    $("#uc-meter").parentElement.classList.toggle("warn", pct >= 85);
+    $("#uc-sub").textContent = pct >= 100 ? `New leads reset on ${u.resets_on}` : "new leads this month";
+  }
+
+  function renderBanner() {
+    const b = $("#banner");
+    if (state.me?.needs_verification) {
+      b.className = "banner";
+      b.innerHTML = `<p>Confirm your email to start searching. We sent a link to <b>${esc(state.me.user.email)}</b>.</p>
+        <button class="btn btn-small btn-line" type="button" id="resend-verify">Resend link</button>`;
+      b.hidden = false;
+      $("#resend-verify").addEventListener("click", resendVerification);
+    } else {
+      b.hidden = true;
+    }
+  }
+
+  async function resendVerification() {
+    try {
+      const r = await api("/verify/resend", { method: "POST" });
+      if (r.verified) { state.me.needs_verification = false; renderBanner(); return toast("Your email is already confirmed."); }
+      toast("Sent. Check your inbox and spam folder.");
+    } catch (e) { fail(e); }
+  }
 
   async function refreshStatus() {
     try {
       state.status = await api("/api/status");
     } catch (e) {
-      toast(e.message, true);
-      return;
+      return fail(e);
     }
     const s = state.status;
     $("#today-num").textContent = s.sent_today;
     $("#today-target").textContent = s.limits.daily_send_target;
     $("#today").classList.toggle("over", s.sent_today > s.limits.daily_send_target);
     $("#nav-leads").textContent = s.counts.total || "";
-    const sendCount = s.queue_size + s.followups_due;
-    $("#nav-send").textContent = sendCount || "";
+    $("#nav-send").textContent = (s.queue_size + s.followups_due) || "";
+    renderUsage(s.usage, s.plan);
+    if (state.me) { state.me.usage = s.usage; state.me.plan = s.plan; }
+  }
 
-    const missing = [];
-    if (!s.keys.GOOGLE_PLACES_KEY.set) missing.push("Google Places key");
-    if (!s.keys.GEMINI_KEY.set) missing.push("Gemini key");
-    let text = "";
-    if (missing.length === 2) text = "Add your Google Places key and Gemini key in Settings to start finding businesses.";
-    else if (!s.keys.GOOGLE_PLACES_KEY.set) text = "Add your Google Places key in Settings to start finding businesses.";
-    else if (!s.keys.GEMINI_KEY.set) text = "No Gemini key yet, so messages will use templates. Add it in Settings for personalised ones.";
-    else if (!s.profile_ready) text = "Add your name and portfolio link in Settings so messages say who you are.";
-    $("#setup-strip").hidden = !text || state.view === "settings";
-    $("#setup-text").textContent = text;
+  function closeMenu() {
+    $("#side").classList.remove("open");
+    $("#menu-btn").setAttribute("aria-expanded", "false");
   }
 
   // ---------- router ----------
 
   function parseHash() {
-    const [name, qs] = location.hash.replace(/^#/, "").split("?");
-    return { name: ["find", "history", "leads", "send", "settings"].includes(name) ? name : "find", params: new URLSearchParams(qs || "") };
+    let [name, qs] = location.hash.replace(/^#/, "").split("?");
+    if (name === "history") name = "campaigns";
+    return { name: VIEWS.includes(name) ? name : "overview", params: new URLSearchParams(qs || "") };
   }
 
   async function route() {
     const { name, params } = parseHash();
     state.view = name;
     $$(".view").forEach((v) => (v.hidden = v.id !== `view-${name}`));
-    $$(".tabs a").forEach((a) => {
+    $$(".side-nav a").forEach((a) => {
       const on = a.dataset.tab === name;
       a.classList.toggle("active", on);
-      if (on) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     closeDrawer();
+    closeMenu();
+    window.scrollTo(0, 0);
     await refreshStatus();
+    if (name !== "welcome" && name !== "settings" && !state.settings) {
+      try { state.settings = (await api("/api/settings")).settings; } catch { /* shown elsewhere */ }
+    }
+    if (name === "overview") loadOverview();
+    if (name === "welcome") loadWelcome();
     if (name === "find") loadFind();
     if (name === "leads") {
       state.filters.search = params.get("search") || "";
@@ -211,9 +221,103 @@
       await loadLeads();
       if (params.get("lead")) openDrawer(Number(params.get("lead")));
     }
-    if (name === "history") loadHistory(Number(params.get("id")) || 0);
+    if (name === "campaigns") loadHistory(Number(params.get("id")) || 0);
     if (name === "send") loadSend();
     if (name === "settings") loadSettings();
+    if (name === "team") loadTeam();
+    if (name === "billing") loadBilling(params);
+    if (name === "account") loadAccount();
+  }
+
+  // ---------- overview ----------
+
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  }
+
+  async function loadOverview() {
+    const s = state.status;
+    const me = state.me;
+    let searches = [];
+    try { searches = (await api("/api/searches")).searches.slice(0, 5); } catch (e) { fail(e); }
+    const t = s.totals;
+    const steps = [
+      { done: !me.needs_verification, html: `<span class="st-text">Confirm your email address</span>${me.needs_verification ? `<button class="btn btn-small btn-line" type="button" data-ov="resend">Resend link</button>` : ""}` },
+      { done: s.profile_ready && me.workspace.onboarded, html: `<span class="st-text">Set up your name, city and free offer</span><a class="btn btn-small btn-line" href="#welcome">Set up</a>` },
+      { done: s.searches > 0, html: `<span class="st-text">Run your first search</span><a class="btn btn-small btn-line" href="#find">Find businesses</a>` },
+      { done: t.contacted > 0, html: `<span class="st-text">Send your first message</span><a class="btn btn-small btn-line" href="#send">Start sending</a>` },
+    ];
+    const allDone = steps.every((x) => x.done);
+    const days = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000);
+      const key = d.toLocaleDateString("en-CA");
+      const h = s.history[key] || {};
+      days.push({ label: d.getDate(), n: (h.sent || 0) + (h.followed_up || 0) });
+    }
+    const maxN = Math.max(1, ...days.map((d) => d.n));
+    const total14 = days.reduce((a, d) => a + d.n, 0);
+    const u = s.usage;
+    const name = (me.user.name || "").split(" ")[0];
+
+    $("#view-overview").innerHTML = `
+      <div class="ov-head">
+        <div><h1 class="display view-title">${esc(greeting())}${name ? `, ${esc(name)}` : ""}.</h1>
+          <p>${s.queue_size ? `${num(s.queue_size)} messages are ready to send${s.followups_due ? ` and ${num(s.followups_due)} follow-ups are due` : ""}.` : "Find a fresh batch of businesses to contact."}</p></div>
+        <div class="row-actions">${s.queue_size ? `<a class="btn btn-wa" href="#send">Start sending</a>` : ""}<a class="btn btn-ink" href="#find">Find businesses</a></div>
+      </div>
+      ${allDone ? "" : `<section class="card checklist" aria-label="Get started"><h2>Get started</h2><p>Four steps to your first reply.</p>
+        <ol class="steps">${steps.map((x) => `<li class="${x.done ? "done" : ""}">${x.html}</li>`).join("")}</ol></section>`}
+      <div class="tiles">
+        <a class="card tile" href="#send"><div class="tile-label">Ready to send</div><div class="tile-num">${num(s.queue_size)}</div><div class="tile-sub">${num(s.followups_due)} follow-ups due</div></a>
+        <a class="card tile" href="#leads?status=sent"><div class="tile-label">Contacted</div><div class="tile-num">${num(t.contacted)}</div><div class="tile-sub">of ${num(t.leads)} leads</div></a>
+        <a class="card tile" href="#leads?status=replied"><div class="tile-label">Replied</div><div class="tile-num good">${num(t.replied)}</div><div class="tile-sub">${t.reply_rate}% reply rate</div></a>
+        <a class="card tile" href="#leads?status=won"><div class="tile-label">Won</div><div class="tile-num good">${num(t.won)}</div><div class="tile-sub">clients</div></a>
+        <a class="card tile" href="#billing"><div class="tile-label">New leads left</div><div class="tile-num">${num(Math.max(0, u.leads_limit - u.leads_used))}</div><div class="tile-sub">resets ${esc(u.resets_on)}</div></a>
+      </div>
+      <div class="ov-grid">
+        <section class="card panel"><h2 class="panel-title">Messages sent, last 14 days <span class="muted">${num(total14)} total</span></h2>
+          <div class="bars" role="img" aria-label="${total14} messages sent in the last 14 days">${days.map((d) =>
+            `<div title="${d.n} sent"><span class="${d.n ? "" : "zero"}" style="height:${d.n ? Math.max(6, (d.n / maxN) * 100) : 2}%"></span><small>${d.label}</small></div>`).join("")}</div>
+          <div class="bars-legend"><span>Daily target: ${s.limits.daily_send_target}</span><span>Today: ${s.sent_today}</span></div></section>
+        <section class="card panel"><h2 class="panel-title">Recent campaigns <a href="#campaigns">See all</a></h2>
+          ${searches.length ? searches.map((x) => `<a class="h-row" style="grid-template-columns:1fr auto;padding:10px 0" href="#campaigns?id=${x.id}">
+            <span><span class="h-what" style="font-size:15px">${esc(x.category)}</span><span class="h-where">${esc(searchWhere(x).trim() || "Anywhere")} · ${esc(shortDate(x.created_at))}</span></span>
+            <span class="reg-stat">${x.new_leads} new</span></a>`).join("") : `<p class="muted" style="margin:0">No searches yet. <a href="#find">Run your first one</a>.</p>`}
+        </section>
+      </div>`;
+    $("#view-overview").querySelector('[data-ov="resend"]')?.addEventListener("click", resendVerification);
+  }
+
+  // ---------- welcome / onboarding ----------
+
+  function languageOptions(select, current) {
+    const allowed = state.me.plan.languages;
+    select.innerHTML = ["English", "Hinglish", "Hindi"].map((l) =>
+      `<option value="${l}" ${l === current ? "selected" : ""} ${allowed.includes(l) ? "" : "disabled"}>${l}${allowed.includes(l) ? "" : " (paid plans)"}</option>`).join("");
+  }
+
+  async function loadWelcome() {
+    let data;
+    try { data = await api("/api/settings"); } catch (e) { return fail(e); }
+    const s = data.settings;
+    for (const f of ["my_name", "my_city", "my_services", "offer", "portfolio_link"]) $(`#w-${f}`).value = s[f] || "";
+    languageOptions($("#w-language"), s.language);
+  }
+
+  async function saveWelcome(e) {
+    e.preventDefault();
+    const body = {};
+    for (const f of ["my_name", "my_city", "my_services", "offer", "portfolio_link", "language"]) body[f] = $(`#w-${f}`).value;
+    if (!body.my_name.trim()) return toast("Add your name. It goes into every message.", true);
+    try {
+      state.settings = (await api("/api/settings", { method: "POST", body })).settings;
+      await api("/api/onboarding/done", { method: "POST" });
+      state.me.workspace.onboarded = true;
+      location.hash = "#find";
+      toast("Saved. Now pick a business type and a place.");
+    } catch (err) { fail(err); }
   }
 
   // ---------- find ----------
@@ -234,51 +338,39 @@
   const measure = document.createElement("canvas").getContext("2d");
   function fitSlot(input) {
     const cs = getComputedStyle(input);
-    measure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     const w = measure.measureText(input.value || input.placeholder || "").width;
-    input.parentElement.style.setProperty("--w", `${Math.ceil(w + parseFloat(cs.fontSize) * 0.6)}px`);
+    input.parentElement.style.setProperty("--w", `${Math.ceil(w + parseFloat(cs.fontSize) * 0.7)}px`);
   }
   const fitAllSlots = () => $$(".slot input").forEach(fitSlot);
-
-  function tilesFor(radius, wanted) {
-    let n = 1;
-    if (radius >= 1.5 && wanted > 40) n = 2;
-    if (radius >= 4 && wanted > 120) n = 3;
-    return n * n;
-  }
 
   function updateFindHint() {
     const s = state.status;
     if (!s) return;
+    const plan = s.plan;
+    const left = Math.max(0, s.usage.leads_limit - s.usage.leads_used);
     const wanted = Math.max(1, parseInt($("#f-wanted").value || "20", 10));
-    const place = $("#f-location").value.trim() || "the location";
-    const budget = state.settings?.max_places_calls_per_search ?? 9;
-    const parts = wanted > 50 ? (wanted <= 120 ? 4 : 9) : 1;
-    const est = Math.min(budget, Math.max(parts + (parts > 1 ? 1 : 0), Math.ceil(wanted / 14)));
-    let html = parts > 1
-      ? `Big search: all of ${esc(place)} is split into ${parts} parts, because Google returns at most 60 places per search. `
-      : `Searches all of ${esc(place)}. `;
-    html += `Uses about <b>${est}</b> Google call${est === 1 ? "" : "s"}. You've used <b>${s.usage.places_month}</b> of ${s.limits.monthly_places_cap} this month. Repeat searches are free.`;
-    if (!s.keys.GOOGLE_PLACES_KEY.set) html = `<span class="warn">Add your Google Places key in Settings first.</span>`;
+    const capped = Math.min(wanted, plan.max_per_search, left);
+    $("#f-wanted").max = String(Math.min(plan.max_per_search, Math.max(1, left)));
+    let html;
+    if (state.me.needs_verification) html = `<span class="warn">Confirm your email to start searching.</span>`;
+    else if (left <= 0) html = `<span class="warn">You've used this month's ${num(s.usage.leads_limit)} new leads.</span> They reset on ${esc(s.usage.resets_on)}. <a href="#billing">Upgrade</a> to keep going.`;
+    else {
+      const place = state.mode === "exact" ? (state.placeLabel || "the chosen spot") : ($("#f-location").value.trim() || "the location");
+      html = `Looks for up to <b>${capped}</b> new businesses in ${esc(place)}. You have <b>${num(left)}</b> new leads left this month. Businesses already in your list are skipped and never counted.`;
+      if (wanted > plan.max_per_search) html += ` The ${esc(plan.name)} plan allows ${plan.max_per_search} per search.`;
+    }
     $("#find-hint").innerHTML = html;
   }
 
   async function loadFind() {
-    if (!state.settings) {
-      try { state.settings = (await api("/api/settings")).settings; } catch { /* shown elsewhere */ }
-    }
-    renderChecklist();
-    if (!$("#f-location").value && state.settings?.my_city) {
+    if (!$("#f-location").value && state.settings?.my_city && state.mode === "city") {
       $("#f-location").value = state.settings.my_city;
       fitSlot($("#f-location"));
     }
     updateFindHint();
     let data;
-    try {
-      data = await api("/api/searches");
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    try { data = await api("/api/searches"); } catch (e) { return fail(e); }
     renderSearches(data.searches.slice(0, 5));
     const wanted = Number(parseHash().params.get("search")) || 0;
     if (data.active) watchSearch(data.active);
@@ -288,61 +380,116 @@
     const show = wanted || data.active || (data.searches.find((x) => x.new_leads) || {}).id;
     if (show) loadResults(show, data.searches.find((x) => x.id === show));
     else $("#results").hidden = true;
+    if (state.mode === "exact") setTimeout(() => state.map?.invalidateSize(), 50);
   }
 
-  // ---------- find: results table ----------
+  // exact area: map, radius, pincode, place lookup
+  function setMode(mode) {
+    state.mode = mode;
+    $$(".seg").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+    $("#area-exact").hidden = mode !== "exact";
+    $("#f-in-word").textContent = mode === "exact" ? "near" : "in";
+    $("#f-location").placeholder = mode === "exact" ? "Hansi Gate, Bhiwani" : "Kolkata";
+    if (mode === "exact") ensureMap();
+    updateFindHint();
+  }
 
+  function ensureMap() {
+    if (!window.L) return;
+    if (state.map) { setTimeout(() => state.map.invalidateSize(), 30); return; }
+    state.map = L.map("find-map", { scrollWheelZoom: false }).setView([22.6, 79.0], 5);
+    L.tileLayer(state.me.map.tiles, { maxZoom: 19, attribution: state.me.map.attribution }).addTo(state.map);
+    state.map.on("click", async (e) => {
+      setCenter(e.latlng.lat, e.latlng.lng, "");
+      try {
+        const r = await api(`/api/reverse?lat=${e.latlng.lat}&lng=${e.latlng.lng}`);
+        setCenter(e.latlng.lat, e.latlng.lng, r.label, r.postcode);
+      } catch { /* label stays as coordinates */ }
+    });
+  }
+
+  function setCenter(lat, lng, label, postcode) {
+    state.center = { lat, lng };
+    state.placeLabel = label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    if (label) { $("#f-location").value = label.split(",").slice(0, 2).join(","); fitSlot($("#f-location")); }
+    const ll = [lat, lng];
+    if (!state.marker) {
+      state.marker = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: "#D9431E", fillOpacity: 1 }).addTo(state.map);
+      state.circle = L.circle(ll, { radius: state.radius * 1000, color: "#D9431E", weight: 1.5, fillColor: "#D9431E", fillOpacity: 0.07 }).addTo(state.map);
+    } else {
+      state.marker.setLatLng(ll);
+      state.circle.setLatLng(ll);
+    }
+    state.map.fitBounds(state.circle.getBounds(), { padding: [20, 20] });
+    $("#area-place").textContent = `Centre: ${state.placeLabel}${postcode ? ` (pincode ${postcode})` : ""}`;
+    updateFindHint();
+  }
+
+  function setRadius(r) {
+    state.radius = r;
+    $("#f-radius-out").textContent = `${r} km`;
+    if (state.circle) { state.circle.setRadius(r * 1000); state.map.fitBounds(state.circle.getBounds(), { padding: [20, 20] }); }
+  }
+
+  let placeResults = [];
+  const lookupPlace = debounce(async (q) => {
+    const list = $("#place-list");
+    if (state.mode !== "exact" || q.length < 3) { list.hidden = true; return; }
+    try {
+      const near = state.center ? `&lat=${state.center.lat}&lng=${state.center.lng}` : "";
+      placeResults = (await api(`/api/geocode?q=${encodeURIComponent(q)}${near}`)).results;
+    } catch { placeResults = []; }
+    list.innerHTML = placeResults.length
+      ? placeResults.map((p, i) => `<li role="option" data-i="${i}" aria-selected="false">${esc(p.label.split(",")[0])}<small>${esc(p.label)}</small></li>`).join("")
+      : `<li class="empty-row">No places found. Try a nearby landmark or click the map.</li>`;
+    list.hidden = false;
+  }, 300);
+
+  function pickPlace(i) {
+    const p = placeResults[i];
+    if (!p) return;
+    $("#place-list").hidden = true;
+    ensureMap();
+    setCenter(p.lat, p.lng, p.label, p.postcode);
+  }
+
+  // results table
   async function loadResults(searchId, search) {
     let leads;
     try {
       leads = (await api(`/api/leads?search=${searchId}&sort=newest`)).leads.reverse();
       search = search || (await api(`/api/searches/${searchId}`));
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    } catch (e) { return fail(e); }
     state.resultsSearch = searchId;
     renderResults(leads, search);
   }
 
-  function placeText(l) {
-    return (l.address || "").replace(/,?\s*India$/i, "").trim() || "No address listed";
-  }
+  const placeText = (l) => (l.address || "").replace(/,?\s*India$/i, "").trim() || "No address listed";
 
   function renderResults(leads, search) {
     const box = $("#results");
     if (!search) return;
     const running = search.status === "running" || search.status === "queued";
-    if (!leads.length && !running) {
-      box.hidden = true;
-      return;
-    }
+    if (!leads.length && !running) { box.hidden = true; return; }
     box.hidden = false;
     $("#results-title").textContent = `${search.category}${searchWhere(search)}`;
     const sentCount = leads.filter((l) => l.status !== "new").length;
     $("#results-sub").textContent = running
       ? `${leads.length} ready so far. More appear as each website is checked.`
-      : `${leads.length} businesses, ${sentCount} contacted. Click "Open chat" to send in WhatsApp, then mark it sent.`;
+      : `${leads.length} businesses, ${sentCount} contacted. Tap "Open chat" to send in WhatsApp, then mark it sent.`;
     $("#results-export").href = `/api/export?search=${search.id}&sort=newest`;
     const rows = leads.map((l) => {
       const sent = l.status !== "new";
-      const display = l.wa_link ? l.wa_link.replace(/^https:\/\//, "").split("?")[0] : "";
       return `<tr data-id="${l.id}" class="${sent ? "is-sent" : ""}">
         <td class="r-biz"><div class="biz-name">${esc(l.short_name || l.name)}</div>
-          ${l.rating ? `<div class="r-rating">${esc(l.rating)} ★ from ${esc(l.reviews)} reviews</div>` : ""}
-          ${stamp(l.site_type)}</td>
+          ${l.rating ? `<div class="r-rating">${esc(l.rating)} ★ from ${esc(l.reviews)} reviews</div>` : ""}${stamp(l.site_type)}</td>
         <td class="r-loc" data-label="Location">${esc(placeText(l))}${l.distance_km != null ? ` <span class="when">${esc(l.distance_km)} km away</span>` : ""}</td>
         <td class="r-phone" data-label="Phone">${esc(l.phone || "")}${l.likely_mobile === 0 ? "<small>Landline, may not have WhatsApp</small>" : ""}</td>
         <td data-label="Outreach message"><div class="r-msg">${esc(l.message || "No message (website looks fine)")}</div>
-          <div class="r-msg-tools">
-            <button class="btn-text" type="button" data-r="copy">Copy message</button>
-            <button class="btn-text" type="button" data-r="expand">Show all</button>
-            <button class="btn-text" type="button" data-r="edit">Edit</button>
-          </div></td>
-        <td><div class="r-wa">${l.wa_link ? `
-          <a class="btn btn-wa" href="${esc(l.wa_link)}" target="_blank" rel="noopener" data-r="open">Open chat</a>
-          <a class="r-link" href="${esc(l.wa_link)}" target="_blank" rel="noopener">${esc(display)}</a>
-          ${sent ? `<span class="r-sent">${esc(STATUS[l.status] || "Sent")}</span>`
-                 : `<button class="btn btn-line btn-small" type="button" data-r="sent">Mark sent</button>`}` : "No phone"}</div></td>
+          <div class="r-msg-tools"><button class="btn-text" type="button" data-r="copy">Copy</button>
+            <button class="btn-text" type="button" data-r="expand">Show all</button><button class="btn-text" type="button" data-r="edit">Edit</button></div></td>
+        <td><div class="r-wa">${l.wa_link ? `<a class="btn btn-wa btn-small" href="${esc(l.wa_link)}" target="_blank" rel="noopener" data-r="open">Open chat</a>
+          ${sent ? `<span class="r-sent">${esc(STATUS[l.status] || "Sent")}</span>` : `<button class="btn btn-line btn-small" type="button" data-r="sent">Mark sent</button>`}` : "No phone"}</div></td>
       </tr>`;
     }).join("");
     const pending = running ? `<tr class="r-pending"><td colspan="5">Checking the next website and writing its message…</td></tr>` : "";
@@ -352,6 +499,11 @@
     });
   }
 
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); toast("Message copied."); }
+    catch { toast("Couldn't copy. Select the text and copy it by hand.", true); }
+  }
+
   async function onResultsClick(e) {
     const b = e.target.closest("[data-r]");
     if (!b) return;
@@ -359,60 +511,40 @@
     const id = Number(tr.dataset.id);
     const msg = tr.querySelector(".r-msg");
     const action = b.dataset.r;
-    if (action === "copy") {
-      try {
-        await navigator.clipboard.writeText(msg.textContent);
-        toast("Message copied.");
-      } catch {
-        toast("Couldn't copy. Select the text and press Ctrl+C.", true);
-      }
-    } else if (action === "expand") {
-      const open = msg.classList.toggle("open");
-      b.textContent = open ? "Show less" : "Show all";
-    } else if (action === "edit") {
-      openDrawer(id);
-    } else if (action === "open") {
-      const btn = tr.querySelector('[data-r="sent"]');
-      if (btn) btn.classList.replace("btn-line", "btn-ink");
-    } else if (action === "sent") {
-      if (await markLead(id, "sent")) loadResults(state.resultsSearch);
-    }
+    if (action === "copy") copyText(msg.textContent);
+    else if (action === "expand") { const open = msg.classList.toggle("open"); b.textContent = open ? "Show less" : "Show all"; }
+    else if (action === "edit") openDrawer(id);
+    else if (action === "open") { const btn = tr.querySelector('[data-r="sent"]'); if (btn) btn.classList.replace("btn-line", "btn-ink"); }
+    else if (action === "sent") { if (await markLead(id, "sent")) loadResults(state.resultsSearch); }
   }
+
+  const STATUS_LABEL = { done: "Done", running: "Running", queued: "Starting", failed: "Failed", stopped: "Stopped" };
 
   function renderSearches(list) {
     const box = $("#searches");
-    if (!list.length) {
-      box.innerHTML = `<p class="find-hint">No searches yet. Your first one will be listed here.</p>`;
-      return;
-    }
-    box.innerHTML = list.map((s) => {
-      const areas = searchWhere(s);
-      const label = { done: "Done", running: "Running", queued: "Starting", failed: "Failed", stopped: "Stopped" }[s.status] || s.status;
-      return `<div class="reg-row">
+    if (!list.length) { box.innerHTML = `<p class="empty-line">No searches yet. Your first one will be listed here.</p>`; return; }
+    box.innerHTML = list.map((s) => `<div class="reg-row">
         <span class="reg-date">${esc(shortDate(s.created_at))}</span>
-        <span class="reg-query">${esc(s.category)}${esc(areas)}
-          <small>${esc(label)}${s.error ? ": " + esc(s.error) : ""}</small></span>
-        <span class="reg-stat">${s.new_leads} new · ${s.places_calls} Google call${s.places_calls === 1 ? "" : "s"}</span>
-        ${s.new_leads ? `<a class="btn btn-line btn-small" href="#history?id=${s.id}">Open</a>` : "<span></span>"}
-      </div>`;
-    }).join("");
+        <span class="reg-query">${esc(s.category)}${esc(searchWhere(s))}<small>${esc(STATUS_LABEL[s.status] || s.status)}${s.error ? ": " + esc(s.error) : ""}</small></span>
+        <span class="reg-stat">${s.new_leads} new</span>
+        ${s.new_leads ? `<a class="btn btn-line btn-small" href="#campaigns?id=${s.id}">Open</a>` : "<span></span>"}
+      </div>`).join("");
   }
 
   function renderJob(s) {
     $("#job").hidden = false;
     const running = s.status === "running" || s.status === "queued";
-    const areas = s.areas.length ? ` in ${s.areas.join(", ")}` : "";
-    $("#job-title").textContent = running ? `Finding ${s.category}${areas}` : `${s.category}${areas}`;
+    $("#job-title").textContent = running ? `Finding ${s.category}${searchWhere(s)}` : `${s.category}${searchWhere(s)}`;
     $("#job-stage").textContent = s.stage || "Starting";
     const bar = $("#job-bar");
     const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
     bar.classList.toggle("indeterminate", running && !s.total);
     $("#job-fill").style.width = running && !s.total ? "" : `${s.status === "done" ? 100 : pct}%`;
     bar.setAttribute("aria-valuenow", String(pct));
-    $("#job-log").innerHTML = s.log.slice().reverse().map((l) => `<li><time>${esc(l.t)}</time><span>${esc(l.msg)}</span></li>`).join("");
+    $("#job-log").innerHTML = (s.log || []).slice().reverse().map((l) =>
+      `<li><time>${esc(new Date(l.t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }))}</time><span>${esc(l.msg)}</span></li>`).join("");
     $("#job-stop").hidden = !running;
-    $("#job-done").hidden = true;
-    $("#job-view").href = `#leads?search=${s.id}`;
+    $("#job-stop").dataset.id = s.id;
     $("#find-btn").disabled = running;
   }
 
@@ -420,11 +552,7 @@
     clearInterval(state.pollTimer);
     const tick = async () => {
       let s;
-      try {
-        s = await api(`/api/searches/${id}`);
-      } catch {
-        return;
-      }
+      try { s = await api(`/api/searches/${id}`); } catch { return; }
       if (state.view === "find") {
         renderJob(s);
         if (s.new_leads !== state.lastResultCount || s.status !== "running") {
@@ -441,120 +569,90 @@
           renderSearches((await api("/api/searches")).searches.slice(0, 5));
           updateFindHint();
         }
-        if (s.status === "done") toast(`${s.new_leads} new leads ready.`);
+        if (s.status === "done") toast(`${s.new_leads} new leads ready.`, false, s.new_leads ? { href: "#send", text: "Start sending" } : null);
         if (s.status === "failed") toast(s.error || "The search failed.", true);
       }
     };
     tick();
-    state.pollTimer = setInterval(tick, 1500);
+    state.pollTimer = setInterval(tick, 2000);
   }
 
   async function submitFind(e) {
     e.preventDefault();
-    const body = {
-      category: $("#f-category").value.trim(),
-      areas: $("#f-location").value.trim(),
-      wanted: parseInt($("#f-wanted").value || "20", 10),
-    };
+    const body = { category: $("#f-category").value.trim(), wanted: parseInt($("#f-wanted").value || "20", 10) };
+    if (state.mode === "exact") {
+      if (!state.center) return toast("Choose a spot: search a place or click the map.", true);
+      Object.assign(body, { lat: state.center.lat, lng: state.center.lng, radius_km: state.radius,
+        pincode: $("#f-pincode").value.trim(), place_label: state.placeLabel });
+    } else {
+      body.areas = $("#f-location").value.trim();
+    }
     $("#find-btn").disabled = true;
     try {
-      const { id } = await api("/api/searches", { method: "POST", body });
+      const r = await api("/api/searches", { method: "POST", body });
+      if (r.note) toast(r.note);
       $("#job-log").innerHTML = "";
       state.lastResultCount = -1;
       $("#results-body").innerHTML = "";
-      watchSearch(id);
+      watchSearch(r.id);
     } catch (err) {
       $("#find-btn").disabled = false;
-      toast(err.message, true);
+      fail(err);
     }
   }
 
   function searchWhere(s) {
-    if (s.radius_km && (s.place_label || s.areas.length)) {
+    if (s.radius_km && (s.place_label || (s.areas || []).length)) {
       const pin = s.pincode ? `, pincode ${s.pincode}` : "";
-      return ` around ${s.place_label || s.areas[0]}${pin}`;
+      return ` within ${s.radius_km} km of ${(s.place_label || s.areas[0]).split(",").slice(0, 2).join(",")}${pin}`;
     }
-    return s.areas.length ? ` in ${s.areas.join(", ")}` : "";
+    return (s.areas || []).length ? ` in ${s.areas.join(", ")}` : "";
   }
 
-  const PIN_COLORS = { new: "#1E2A5E", sent: "#13804A", followed_up: "#13804A", replied: "#13804A", won: "#13804A", no: "#8C94B8", skipped: "#8C94B8" };
+  const PIN_COLORS = { new: "#17171A", sent: "#128C4A", followed_up: "#128C4A", replied: "#128C4A", won: "#128C4A", no: "#9A9BA3", skipped: "#9A9BA3" };
 
-  function showPins(map, leads, search, layer) {
-    if (!map) return;
-    const group = layer || state.pins;
-    if (!group) return;
-    group.clearLayers();
+  function showPins(map, leads, layer) {
     const pts = [];
     leads.filter((l) => l.lat != null).forEach((l) => {
-      const color = PIN_COLORS[l.status] || "#1E2A5E";
-      const m = L.circleMarker([l.lat, l.lng], {
-        radius: 7, color: "#fff", weight: 2, fillColor: color, fillOpacity: l.status === "new" ? 0.9 : 1,
-      });
+      const m = L.circleMarker([l.lat, l.lng], { radius: 7, color: "#fff", weight: 2, fillColor: PIN_COLORS[l.status] || "#17171A", fillOpacity: l.status === "new" ? 0.9 : 1 });
       const chat = safeUrl(l.wa_link) ? `<a class="pop-link" href="${esc(l.wa_link)}" target="_blank" rel="noopener">Open chat</a>` : "";
       m.bindPopup(`<span class="pop-name">${esc(l.short_name || l.name)}</span>${esc(STATUS[l.status] || "")}<br>${chat}`);
-      m.addTo(group);
+      m.addTo(layer);
       pts.push([l.lat, l.lng]);
     });
-    if (layer && pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 });
+    if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 });
   }
 
-  // ---------- get started ----------
-
-  function renderChecklist() {
-    const s = state.status;
-    if (!s) return;
-    const keys = s.keys.GOOGLE_PLACES_KEY.set && s.keys.GEMINI_KEY.set;
-    const steps = [
-      { done: keys, html: `<span>Add your Google Places and Gemini keys.</span> <a href="#settings">Open Settings</a>` },
-      { done: s.profile_ready, html: `<span>Add your name, city and portfolio link, so messages say who you are.</span> <a href="#settings">Open Settings</a>` },
-      { done: s.searches > 0, html: `<span>Run your first search below.</span>` },
-    ];
-    const box = $("#checklist");
-    box.hidden = steps.every((x) => x.done);
-    $("#steps").innerHTML = steps.map((x) => `<li class="${x.done ? "done" : ""}">${x.html}</li>`).join("");
-  }
-
-  // ---------- history ----------
+  // ---------- campaigns (history) ----------
 
   async function loadHistory(id) {
     $("#history-list-view").hidden = Boolean(id);
     $("#history-detail").hidden = !id;
     if (id) return loadHistoryDetail(id);
     let data;
-    try {
-      data = await api("/api/history");
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    try { data = await api("/api/history"); } catch (e) { return fail(e); }
     state.historyAll = data.searches;
     renderHistoryList();
   }
 
   function renderHistoryList() {
     const q = state.historyQ.toLowerCase();
-    const list = (state.historyAll || []).filter((s) =>
-      !q || `${s.category} ${s.place_label} ${s.areas.join(" ")} ${s.pincode}`.toLowerCase().includes(q));
+    const list = (state.historyAll || []).filter((s) => !q || `${s.category} ${s.place_label} ${s.areas.join(" ")} ${s.pincode}`.toLowerCase().includes(q));
     const box = $("#history-list");
     if (!list.length) {
       box.innerHTML = state.historyAll?.length
-        ? `<div class="empty"><h2>No search matches "${esc(state.historyQ)}"</h2><p>Try a business type or a place name.</p></div>`
-        : `<div class="empty"><h2>No searches yet</h2><p>Every search you run is saved here with its businesses, messages and replies.</p><a class="btn btn-ink" href="#find">Find businesses</a></div>`;
+        ? `<div class="empty"><h2>No campaign matches "${esc(state.historyQ)}"</h2><p>Try a business type or a place name.</p></div>`
+        : `<div class="empty"><h2>No campaigns yet</h2><p>Every search you run is saved here with its businesses, messages and replies.</p><a class="btn btn-ink" href="#find">Find businesses</a></div>`;
       return;
     }
     box.innerHTML = list.map((s) => `
-      <a class="h-row" href="#history?id=${s.id}">
+      <a class="h-row" href="#campaigns?id=${s.id}">
         <span class="h-date">${esc(shortDate(s.created_at))}</span>
-        <span>
-          <span class="h-what">${esc(s.category)}</span>
-          <span class="h-where" style="display:block">${esc(searchWhere(s).trim() || "Anywhere")}</span>
-        </span>
+        <span><span class="h-what">${esc(s.category)}</span><span class="h-where">${esc(searchWhere(s).trim() || "Anywhere")}</span></span>
         <span class="tallies">
-          <span class="tally"><b>${s.total}</b><span>found</span></span>
-          <span class="tally"><b>${s.contacted}</b><span>contacted</span></span>
-          <span class="tally ${s.replied ? "good" : ""}"><b>${s.replied}</b><span>replied</span></span>
-          <span class="tally ${s.won ? "good" : ""}"><b>${s.won}</b><span>won</span></span>
-        </span>
-      </a>`).join("");
+          <span class="tally"><b>${s.total}</b><span>found</span></span><span class="tally"><b>${s.contacted}</b><span>contacted</span></span>
+          <span class="tally ${s.replied ? "good" : ""}"><b>${s.replied}</b><span>replied</span></span><span class="tally ${s.won ? "good" : ""}"><b>${s.won}</b><span>won</span></span>
+        </span></a>`).join("");
   }
 
   async function loadHistoryDetail(id) {
@@ -566,31 +664,28 @@
         api("/api/history").then((d) => d.searches.find((x) => x.id === id) || {}),
       ]);
     } catch (e) {
-      $("#history-detail").innerHTML = `<div class="empty"><h2>This search isn't available</h2><p>${esc(e.message)}</p><a class="btn btn-ink" href="#history">Back to history</a></div>`;
+      $("#history-detail").innerHTML = `<div class="empty card"><h2>This campaign isn't available</h2><p>${esc(e.message)}</p><a class="btn btn-ink" href="#campaigns">Back to campaigns</a></div>`;
       return;
     }
     state.historySearch = search;
     state.historyLeads = leads;
     const f = state.historyFilter;
     const shown = f ? leads.filter((l) => (f === "contacted" ? !["new", "skipped"].includes(l.status) : l.status === f)) : leads;
-    const chips = [["", "All", leads.length], ["new", "Not contacted", stats.total - stats.contacted],
+    const chips = [["", "All", leads.length], ["new", "Not contacted", leads.filter((l) => l.status === "new").length],
       ["sent", "Sent, no reply", leads.filter((l) => ["sent", "followed_up"].includes(l.status)).length],
-      ["replied", "Replied", leads.filter((l) => l.status === "replied").length], ["won", "Won", stats.won || 0],
-      ["no", "Not interested", stats.declined || 0]];
+      ["replied", "Replied", leads.filter((l) => l.status === "replied").length], ["won", "Won", stats.won || 0], ["no", "Not interested", stats.declined || 0]];
     $("#history-detail").innerHTML = `
-      <a class="btn-text hd-back" href="#history">All searches</a>
+      <a class="btn-text hd-back" href="#campaigns">All campaigns</a>
       <div class="hd-head">
-        <div>
-          <h1 class="hd-title">${esc(search.category)}${esc(searchWhere(search))}</h1>
-          <p class="hd-sub">Searched ${esc(shortDate(search.created_at))}. ${search.places_calls} Google call${search.places_calls === 1 ? "" : "s"} used.</p>
-        </div>
+        <div><h1 class="hd-title">${esc(search.category)}${esc(searchWhere(search))}</h1>
+          <p class="hd-sub">Searched ${esc(shortDate(search.created_at))}.</p></div>
         <div class="hd-actions">
           <a class="btn btn-line" href="/api/export?search=${id}&sort=newest">Download Excel</a>
           <button class="btn btn-line" type="button" data-h="again">Search again for more</button>
           <button class="btn btn-danger" type="button" data-h="delete">Delete</button>
         </div>
       </div>
-      <div class="hd-stats">
+      <div class="hd-stats card">
         <span class="tally"><b>${stats.total || 0}</b><span>found</span></span>
         <span class="tally"><b>${stats.no_site || 0}</b><span>without a proper website</span></span>
         <span class="tally"><b>${stats.contacted || 0}</b><span>contacted</span></span>
@@ -604,14 +699,8 @@
       </div>
       <div class="ledger-wrap">
         <table class="ledger history-table cards-table">
-          <thead><tr>
-            <th scope="col" style="width:18%">Business</th>
-            <th scope="col" style="width:11%">Phone</th>
-            <th scope="col">Outreach message</th>
-            <th scope="col" style="width:14%">Status</th>
-            <th scope="col" style="width:20%">Their reply</th>
-            <th scope="col" style="width:11%">WhatsApp</th>
-          </tr></thead>
+          <thead><tr><th scope="col" style="width:18%">Business</th><th scope="col" style="width:11%">Phone</th><th scope="col">Outreach message</th>
+            <th scope="col" style="width:14%">Status</th><th scope="col" style="width:20%">Their reply</th><th scope="col" style="width:11%">WhatsApp</th></tr></thead>
           <tbody id="history-body">${shown.map(historyRow).join("") || `<tr><td colspan="6" class="empty">No businesses with this outcome yet.</td></tr>`}</tbody>
         </table>
       </div>`;
@@ -620,35 +709,25 @@
     });
     if ($("#hd-map")) {
       const map = L.map("hd-map", { scrollWheelZoom: false });
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
+      L.tileLayer(state.me.map.tiles, { maxZoom: 19, attribution: state.me.map.attribution }).addTo(map);
       if (search.center_lat != null) {
-        L.circle([search.center_lat, search.center_lng], {
-          radius: (search.radius_km || 1) * 1000, color: "#B3261E", weight: 1.5, fillColor: "#F2B807", fillOpacity: 0.08,
-        }).addTo(map);
+        L.circle([search.center_lat, search.center_lng], { radius: (search.radius_km || 1) * 1000, color: "#D9431E", weight: 1.5, fillColor: "#D9431E", fillOpacity: 0.06 }).addTo(map);
       }
-      showPins(map, leads, search, L.layerGroup().addTo(map));
+      showPins(map, leads, L.layerGroup().addTo(map));
     }
   }
 
   function historyRow(l) {
     const when = l.replied_at ? `Replied ${shortDate(l.replied_at)}` : l.sent_at ? `Sent ${shortDate(l.sent_at)}` : "";
-    const opts = ["new", "sent", "followed_up", "replied", "won", "no", "skipped"]
-      .map((k) => `<option value="${k}" ${l.status === k ? "selected" : ""}>${esc(k === "new" ? "Not contacted" : STATUS[k])}</option>`).join("");
+    const opts = Object.keys(STATUS).map((k) => `<option value="${k}" ${l.status === k ? "selected" : ""}>${esc(STATUS[k])}</option>`).join("");
     return `<tr data-id="${l.id}" class="${l.status !== "new" ? "is-sent" : ""}">
-      <td class="r-biz"><div class="biz-name">${esc(l.short_name || l.name)}</div>
-        <div class="r-rating">${esc(placeText(l))}</div>${stamp(l.site_type)}</td>
+      <td class="r-biz"><div class="biz-name">${esc(l.short_name || l.name)}</div><div class="r-rating">${esc(placeText(l))}</div>${stamp(l.site_type)}</td>
       <td class="r-phone" data-label="Phone">${esc(l.phone || "")}</td>
       <td data-label="Outreach message"><div class="r-msg">${esc(l.message || "")}</div>
-        <div class="r-msg-tools">
-          <button class="btn-text" type="button" data-r="copy">Copy</button>
-          <button class="btn-text" type="button" data-r="expand">Show all</button>
-          <button class="btn-text" type="button" data-r="edit">Details</button>
-        </div></td>
+        <div class="r-msg-tools"><button class="btn-text" type="button" data-r="copy">Copy</button><button class="btn-text" type="button" data-r="expand">Show all</button>
+          <button class="btn-text" type="button" data-r="edit">Details</button></div></td>
       <td data-label="Status"><label class="sr-only" for="st-${l.id}">Status</label>
-        <select class="status-select" id="st-${l.id}" data-v="${esc(l.status)}">${opts}</select>
-        ${when ? `<span class="when">${esc(when)}</span>` : ""}</td>
+        <select class="status-select" id="st-${l.id}" data-v="${esc(l.status)}">${opts}</select>${when ? `<span class="when">${esc(when)}</span>` : ""}</td>
       <td data-label="Their reply"><label class="sr-only" for="rp-${l.id}">What they replied</label>
         <textarea class="reply-box" id="rp-${l.id}" placeholder="Paste or note what they said">${esc(l.reply_text || "")}</textarea></td>
       <td><div class="r-wa">${l.wa_link ? `<a class="btn btn-wa btn-small" href="${esc(l.wa_link)}" target="_blank" rel="noopener">Open chat</a>` : "No phone"}</div></td>
@@ -660,43 +739,30 @@
     const key = `${id}:${field}`;
     clearTimeout(fieldTimers[key]);
     fieldTimers[key] = setTimeout(async () => {
-      try {
-        await api(`/api/leads/${id}`, { method: "PATCH", body: { [field]: value } });
-      } catch (e) {
-        toast(e.message, true);
-      }
+      try { await api(`/api/leads/${id}`, { method: "PATCH", body: { [field]: value } }); } catch (e) { fail(e); }
     }, ms);
   }
 
   async function onHistoryClick(e) {
     const chip = e.target.closest("[data-hf]");
-    if (chip) {
-      state.historyFilter = chip.dataset.hf;
-      return loadHistoryDetail(state.historySearch.id);
-    }
+    if (chip) { state.historyFilter = chip.dataset.hf; return loadHistoryDetail(state.historySearch.id); }
     const h = e.target.closest("[data-h]");
     if (h && h.dataset.h === "again") return searchAgain(state.historySearch);
     if (h && h.dataset.h === "delete") {
       const n = state.historyLeads.length;
-      if (!confirm(`Delete this search and its ${n} businesses? Their numbers can then come up again in new searches. This can't be undone.`)) return;
-      await api(`/api/searches/${state.historySearch.id}?leads=1`, { method: "DELETE" });
-      toast("Search deleted.");
-      location.hash = "#history";
+      if (!confirm(`Delete this campaign and its ${n} businesses? Their numbers can then come up again in new searches. This can't be undone.`)) return;
+      try { await api(`/api/searches/${state.historySearch.id}?leads=1`, { method: "DELETE" }); } catch (err) { return fail(err); }
+      toast("Campaign deleted.");
+      location.hash = "#campaigns";
       return;
     }
     const r = e.target.closest("[data-r]");
     if (!r) return;
     const tr = r.closest("tr");
     const msg = tr.querySelector(".r-msg");
-    if (r.dataset.r === "copy") {
-      try { await navigator.clipboard.writeText(msg.textContent); toast("Message copied."); }
-      catch { toast("Couldn't copy. Select the text and press Ctrl+C.", true); }
-    } else if (r.dataset.r === "expand") {
-      const open = msg.classList.toggle("open");
-      r.textContent = open ? "Show less" : "Show all";
-    } else if (r.dataset.r === "edit") {
-      openDrawer(Number(tr.dataset.id));
-    }
+    if (r.dataset.r === "copy") copyText(msg.textContent);
+    else if (r.dataset.r === "expand") { const open = msg.classList.toggle("open"); r.textContent = open ? "Show less" : "Show all"; }
+    else if (r.dataset.r === "edit") openDrawer(Number(tr.dataset.id));
   }
 
   async function onHistoryChange(e) {
@@ -709,27 +775,29 @@
     }
     if (e.target.matches(".reply-box")) {
       clearTimeout(fieldTimers[`${id}:reply_text`]);
-      await api(`/api/leads/${id}`, { method: "PATCH", body: { reply_text: e.target.value } }).catch((err) => toast(err.message, true));
+      await api(`/api/leads/${id}`, { method: "PATCH", body: { reply_text: e.target.value } }).catch(fail);
       const sel = tr.querySelector(".status-select");
       if (e.target.value.trim() && ["new", "sent", "followed_up"].includes(sel.value)) {
         if (await markLead(id, "replied")) loadHistoryDetail(state.historySearch.id);
-      } else {
-        toast("Reply saved.");
-      }
+      } else toast("Reply saved.");
     }
   }
 
   function searchAgain(s) {
     $("#f-category").value = s.category;
-    $("#f-location").value = s.place_label || s.areas.join("; ");
+    if (s.center_lat != null) {
+      setMode("exact");
+      setRadius(s.radius_km || 2);
+      $("#f-radius").value = s.radius_km || 2;
+      $("#f-pincode").value = s.pincode || "";
+      setTimeout(() => setCenter(s.center_lat, s.center_lng, s.place_label), 120);
+    } else {
+      setMode("city");
+      $("#f-location").value = s.areas.join("; ");
+    }
     location.hash = "#find";
-    setTimeout(() => {
-      fitAllSlots();
-      updateFindHint();
-      toast("Search details filled in. Businesses you already have are skipped automatically.");
-    }, 200);
+    setTimeout(() => { fitAllSlots(); updateFindHint(); toast("Details filled in. Businesses you already have are skipped automatically."); }, 200);
   }
-
 
   // ---------- leads ----------
 
@@ -738,8 +806,7 @@
     const total = state.status?.counts.total || 0;
     const chips = [["", "All", total], ...Object.entries(TYPES).map(([k, v]) => [k, v, counts[k] || 0])];
     $("#l-types").innerHTML = chips.map(([k, label, n]) =>
-      `<button type="button" class="chip" data-type="${k}" aria-pressed="${state.filters.type === k}">${esc(label)}<span class="n">${n}</span></button>`
-    ).join("");
+      `<button type="button" class="chip" data-type="${k}" aria-pressed="${state.filters.type === k}">${esc(label)}<span class="n">${n}</span></button>`).join("");
   }
 
   function leadsQuery() {
@@ -759,12 +826,8 @@
     $("#l-export").href = `/api/export?${qs}`;
     const note = $("#l-search-note");
     note.hidden = !state.filters.search;
-    note.innerHTML = state.filters.search ? `Showing leads from one search. <button class="btn-text" id="l-clear-search" type="button">Show all leads</button>` : "";
-    try {
-      state.leads = (await api(`/api/leads?${qs}`)).leads;
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    note.innerHTML = state.filters.search ? `Showing leads from one campaign. <button class="btn-text" id="l-clear-search" type="button">Show all leads</button>` : "";
+    try { state.leads = (await api(`/api/leads?${qs}`)).leads; } catch (e) { return fail(e); }
     renderLedger();
   }
 
@@ -782,6 +845,7 @@
       return;
     }
     $("#ledger").hidden = false;
+    $("#ledger").classList.add("cards-table");
     empty.hidden = true;
     body.innerHTML = state.leads.map((l) => {
       const pri = l.priority_label.toLowerCase();
@@ -789,11 +853,11 @@
       const due = l.followup_due ? `<span class="due">Follow-up due</span>` : "";
       const when = l.status === "sent" && l.sent_at ? `<span class="biz-sub">${esc(daysAgo(l.sent_at))}</span>` : "";
       return `<tr data-id="${l.id}" tabindex="0" class="${state.drawerLead?.id === l.id ? "selected" : ""}">
-        <td><div class="pri ${pri}"><span class="pri-bar"><span style="width:${l.priority}%"></span></span>${esc(l.priority_label)}</div></td>
+        <td data-label="Priority"><div class="pri ${pri}"><span class="pri-bar"><span style="width:${l.priority}%"></span></span>${esc(l.priority_label)}</div></td>
         <td><div class="biz-name">${esc(l.name)}</div><div class="biz-sub">${esc([l.category, area(l.address)].filter(Boolean).join(", "))}</div></td>
-        <td>${stamp(l.site_type)}${firstIssue && l.site_type !== "none" ? `<div class="issue-mini">${esc(firstIssue)}</div>` : ""}</td>
-        <td class="c-num">${l.rating ? `<span class="rating">${esc(l.rating)} ★<small>${esc(l.reviews)} reviews</small></span>` : `<span class="biz-sub">No rating</span>`}</td>
-        <td><span class="status status-${esc(l.status)}">${esc(STATUS[l.status] || l.status)}</span>${due}${when}</td>
+        <td data-label="Website">${stamp(l.site_type)}${firstIssue && l.site_type !== "none" ? `<div class="issue-mini">${esc(firstIssue)}</div>` : ""}</td>
+        <td class="c-num" data-label="Google">${l.rating ? `<span class="rating">${esc(l.rating)} ★<small>${esc(l.reviews)} reviews</small></span>` : `<span class="biz-sub">No rating</span>`}</td>
+        <td data-label="Status"><span class="status status-${esc(l.status)}">${esc(STATUS[l.status] || l.status)}</span>${due}${when}</td>
       </tr>`;
     }).join("");
   }
@@ -802,11 +866,7 @@
 
   async function openDrawer(id) {
     let lead;
-    try {
-      lead = await api(`/api/leads/${id}`);
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    try { lead = await api(`/api/leads/${id}`); } catch (e) { return fail(e); }
     state.drawerLead = lead;
     renderDrawer();
     $("#drawer").hidden = false;
@@ -825,32 +885,25 @@
   function renderDrawer() {
     const l = state.drawerLead;
     if (!l) return;
-    const landline = l.likely_mobile === 0
-      ? `<p class="warn-line">This looks like a landline, which usually isn't on WhatsApp. Try calling instead.</p>` : "";
+    const landline = l.likely_mobile === 0 ? `<p class="warn-line">This looks like a landline, which usually isn't on WhatsApp. Try calling instead.</p>` : "";
     const check = (l.tech_notes || []).some((n) => n.includes("by hand"))
       ? `<p class="warn-line">Open the website yourself before mentioning this. Some sites block automated checks.</p>` : "";
     const followup = ["sent", "followed_up"].includes(l.status) ? `
       <section class="d-section">
         <h3>Follow-up ${l.followup_due ? `<span class="due">Due now</span>` : l.sent_at ? `<span class="biz-sub">First message sent ${esc(daysAgo(l.sent_at))}</span>` : ""}</h3>
         <textarea class="msg-box" id="d-followup" aria-label="Follow-up message" style="min-height:110px">${esc(l.followup_message)}</textarea>
-        <div class="actions">
-          <button class="btn btn-wa-line" type="button" id="d-open-fu">Open follow-up in WhatsApp</button>
-          <button class="btn btn-line" type="button" data-mark="followed_up">Mark followed up</button>
-        </div>
+        <div class="actions"><button class="btn btn-wa-line" type="button" id="d-open-fu">Open follow-up in WhatsApp</button>
+          <button class="btn btn-line" type="button" data-mark="followed_up">Mark followed up</button></div>
       </section>` : "";
-
     $("#drawer-inner").innerHTML = `
       <div class="d-top">
-        <div>
-          <h2 class="d-name">${esc(l.name)}</h2>
-          <p class="d-sub">${esc(l.category || "Business")}${l.rating ? `, ${esc(l.rating)} ★ from ${esc(l.reviews)} reviews` : ""}</p>
-        </div>
-        <button class="d-close" type="button" aria-label="Close details">×</button>
+        <div><h2 class="d-name">${esc(l.name)}</h2><p class="d-sub">${esc(l.category || "Business")}${l.rating ? `, ${esc(l.rating)} ★ from ${esc(l.reviews)} reviews` : ""}</p></div>
+        <button class="d-close" type="button" aria-label="Close details">&times;</button>
       </div>
       <dl class="d-facts">
         <dt>Phone</dt><dd>${esc(l.phone || "None")}</dd>
         <dt>Address</dt><dd>${esc(l.address || "None")}</dd>
-        <dt>Website</dt><dd>${safeUrl(l.website) ? `<a href="${esc(safeUrl(l.website))}" target="_blank" rel="noopener">${esc(l.website)}</a>` : esc(l.website || "None on Google Maps")}</dd>
+        <dt>Website</dt><dd>${safeUrl(l.website) ? `<a href="${esc(safeUrl(l.website))}" target="_blank" rel="noopener nofollow">${esc(l.website)}</a>` : esc(l.website || "None on Google Maps")}</dd>
         <dt>Google Maps</dt><dd>${safeUrl(l.maps_url) ? `<a href="${esc(safeUrl(l.maps_url))}" target="_blank" rel="noopener">Open listing</a>` : "None"}</dd>
         <dt>Priority</dt><dd>${esc(l.priority_label)} (${esc(l.priority)} of 100)</dd>
       </dl>
@@ -867,35 +920,23 @@
         <h3>First message</h3>
         <textarea class="msg-box" id="d-message" aria-label="Outreach message">${esc(l.message)}</textarea>
         <div class="msg-meta"><span id="d-source">${esc(sourceLabel(l.message_source))}</span><span id="d-saved"></span></div>
-        <div class="actions">
-          <button class="btn btn-wa" type="button" id="d-open">Open in WhatsApp</button>
-          <button class="btn btn-line" type="button" id="d-redraft">Rewrite with Gemini</button>
-        </div>
-        <div class="sent-confirm" id="d-confirm" hidden>
-          <p>Did you send it in WhatsApp?</p>
-          <button class="btn btn-ink btn-small" type="button" data-mark="sent">Yes, mark as sent</button>
-        </div>
+        <div class="actions"><button class="btn btn-wa" type="button" id="d-open">Open in WhatsApp</button>
+          <button class="btn btn-line" type="button" id="d-redraft">Rewrite with AI</button></div>
+        <div class="sent-confirm" id="d-confirm" hidden><p>Did you send it in WhatsApp?</p>
+          <button class="btn btn-ink btn-small" type="button" data-mark="sent">Yes, mark as sent</button></div>
       </section>
       ${followup}
       <section class="d-section">
         <h3>Status</h3>
-        <div class="status-row">
-          ${["new", "sent", "replied", "won", "no", "skipped"].map((k) =>
-            `<button class="btn btn-line btn-small" type="button" data-mark="${k}" aria-pressed="${l.status === k}">${esc(k === "new" ? "Not contacted" : STATUS[k])}</button>`).join("")}
-        </div>
+        <div class="status-row">${["new", "sent", "replied", "won", "no", "skipped"].map((k) =>
+          `<button class="btn btn-line btn-small" type="button" data-mark="${k}" aria-pressed="${l.status === k}">${esc(STATUS[k])}</button>`).join("")}</div>
         <p class="field-help" style="margin-top:8px">"Not interested" also adds the number to your do-not-contact list, so future searches skip it.</p>
       </section>
-      <section class="d-section">
-        <h3><label for="d-reply">Their reply</label></h3>
-        <textarea class="d-notes" id="d-reply" placeholder="Paste or note what they said on WhatsApp">${esc(l.reply_text || "")}</textarea>
-      </section>
-      <section class="d-section">
-        <h3><label for="d-notes">Notes</label></h3>
-        <textarea class="d-notes" id="d-notes" placeholder="Anything to remember: owner's name, what they said, price discussed">${esc(l.notes)}</textarea>
-      </section>
-      <section class="d-section">
-        <button class="btn btn-danger" type="button" id="d-delete">Delete this lead</button>
-      </section>`;
+      <section class="d-section"><h3><label for="d-reply">Their reply</label></h3>
+        <textarea class="d-notes" id="d-reply" placeholder="Paste or note what they said on WhatsApp">${esc(l.reply_text || "")}</textarea></section>
+      <section class="d-section"><h3><label for="d-notes">Notes</label></h3>
+        <textarea class="d-notes" id="d-notes" placeholder="Owner's name, what they said, price discussed">${esc(l.notes)}</textarea></section>
+      <section class="d-section"><button class="btn btn-danger" type="button" id="d-delete">Delete this lead</button></section>`;
     $$("#drawer .msg-box").forEach(autoGrow);
   }
 
@@ -904,33 +945,23 @@
       const updated = await api(`/api/leads/${id}`, { method: "PATCH", body: { [field]: value } });
       if (state.drawerLead?.id === id) {
         state.drawerLead = updated;
-        const src = $("#d-source");
-        if (src && field === "message") src.textContent = sourceLabel(updated.message_source);
-        const saved = $("#d-saved");
-        if (saved) saved.textContent = "Saved";
+        if (field === "message" && $("#d-source")) $("#d-source").textContent = sourceLabel(updated.message_source);
+        if ($("#d-saved")) $("#d-saved").textContent = "Saved";
       }
       const inQueue = state.queue.find((q) => q.id === id);
       if (inQueue) Object.assign(inQueue, updated);
-    } catch (e) {
-      toast(e.message, true);
-    }
+    } catch (e) { fail(e); }
   }, 600);
 
   async function markLead(id, action) {
     try {
       const updated = await api(`/api/leads/${id}/mark`, { method: "POST", body: { action } });
-      const msgs = {
-        sent: "Marked as sent.", followed_up: "Marked as followed up.", replied: "Marked as replied.",
-        won: "Marked as won.", no: "Marked as not interested. This number won't come up again.",
-        skipped: "Skipped.", new: "Moved back to not contacted.",
-      };
+      const msgs = { sent: "Marked as sent.", followed_up: "Marked as followed up.", replied: "Marked as replied.", won: "Marked as won. Nice work.",
+        no: "Marked as not interested. This number won't come up again.", skipped: "Skipped.", new: "Moved back to not contacted." };
       toast(msgs[action] || "Updated.");
       await refreshStatus();
       return updated;
-    } catch (e) {
-      toast(e.message, true);
-      return null;
-    }
+    } catch (e) { fail(e); return null; }
   }
 
   async function onDrawerClick(e) {
@@ -938,46 +969,31 @@
     if (!l) return;
     const t = e.target;
     if (t.closest(".d-close")) return closeDrawer();
-    if (t.id === "d-open") {
-      openWhatsApp(waLink(l.phone_digits, $("#d-message").value));
-      $("#d-confirm").hidden = false;
-      return;
-    }
-    if (t.id === "d-open-fu") {
-      openWhatsApp(waLink(l.phone_digits, $("#d-followup").value));
-      return;
-    }
+    if (t.id === "d-open") { openWhatsApp(waLink(l.phone_digits, $("#d-message").value)); $("#d-confirm").hidden = false; return; }
+    if (t.id === "d-open-fu") return openWhatsApp(waLink(l.phone_digits, $("#d-followup").value));
     if (t.id === "d-redraft") {
-      t.disabled = true;
-      t.textContent = "Writing…";
+      t.disabled = true; t.textContent = "Writing…";
       try {
         const updated = await api(`/api/leads/${l.id}/redraft`, { method: "POST" });
         state.drawerLead = updated;
         renderDrawer();
         toast(updated.warning ? updated.warning : "New message written.", Boolean(updated.warning));
-      } catch (err) {
-        toast(err.message, true);
-        t.disabled = false;
-        t.textContent = "Rewrite with Gemini";
-      }
+      } catch (err) { fail(err); t.disabled = false; t.textContent = "Rewrite with AI"; }
       return;
     }
     if (t.id === "d-reaudit") {
-      t.disabled = true;
-      t.textContent = "Checking…";
+      t.disabled = true; t.textContent = "Checking…";
       try {
         state.drawerLead = await api(`/api/leads/${l.id}/reaudit`, { method: "POST" });
         renderDrawer();
         toast("Website checked again.");
         if (state.view === "leads") loadLeads();
-      } catch (err) {
-        toast(err.message, true);
-      }
+      } catch (err) { fail(err); t.disabled = false; t.textContent = "Check the website again"; }
       return;
     }
     if (t.id === "d-delete") {
       if (!confirm(`Delete ${l.name}? This can't be undone.`)) return;
-      await api(`/api/leads/${l.id}`, { method: "DELETE" });
+      try { await api(`/api/leads/${l.id}`, { method: "DELETE" }); } catch (err) { return fail(err); }
       closeDrawer();
       toast("Lead deleted.");
       await refreshStatus();
@@ -1001,11 +1017,7 @@
     const l = state.drawerLead;
     if (!l) return;
     if (e.target.classList.contains("msg-box")) autoGrow(e.target);
-    const saved = $("#d-saved");
-    if (e.target.id === "d-message") {
-      if (saved) saved.textContent = "Saving…";
-      saveMessage(l.id, "message", e.target.value);
-    }
+    if (e.target.id === "d-message") { if ($("#d-saved")) $("#d-saved").textContent = "Saving…"; saveMessage(l.id, "message", e.target.value); }
     if (e.target.id === "d-followup") saveMessage(l.id, "followup_message", e.target.value);
     if (e.target.id === "d-notes") saveMessage(l.id, "notes", e.target.value);
     if (e.target.id === "d-reply") saveField(l.id, "reply_text", e.target.value);
@@ -1015,12 +1027,7 @@
 
   async function loadSend() {
     let data;
-    try {
-      data = await api("/api/queue");
-      if (!state.settings) state.settings = (await api("/api/settings")).settings;
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    try { data = await api("/api/queue"); } catch (e) { return fail(e); }
     state.queue = data.queue;
     state.followups = data.followups;
     if (state.qIndex >= state.queue.length) state.qIndex = 0;
@@ -1037,54 +1044,38 @@
     meter.parentElement.classList.toggle("over", sent > target);
     const hours = state.status?.business_hours;
     const note = $("#s-hours");
-    if (sent >= target) {
-      note.textContent = "You've reached today's target. Sending more from a new number raises the risk of a ban.";
-      note.className = "side-note warn";
-    } else if (hours && !hours.open) {
-      note.textContent = `Outside business hours (${hours.start}:00 to ${hours.end}:00). Messages sent now are more likely to be ignored or reported.`;
-      note.className = "side-note warn";
-    } else {
-      note.textContent = `${target - sent} more to reach today's target.`;
-      note.className = "side-note";
-    }
+    if (sent >= target) { note.textContent = "You've reached today's target. Sending much more from a new number raises the risk of a ban."; note.className = "side-note warn"; }
+    else if (hours && !hours.open) { note.textContent = `Outside business hours (${hours.start}:00 to ${hours.end}:00). Messages sent now are more likely to be ignored or reported.`; note.className = "side-note warn"; }
+    else { note.textContent = `${target - sent} more to reach today's target.`; note.className = "side-note"; }
     const box = $("#s-followups");
     if (!state.followups.length) {
       box.innerHTML = `<p class="side-note">None due. Leads you message show up here ${state.settings?.followup_after_days ?? 4} days later if they haven't replied.</p>`;
       return;
     }
     box.innerHTML = state.followups.map((l) => `
-      <div class="fu" data-id="${l.id}">
-        <div class="fu-name">${esc(l.name)}</div>
-        <div class="fu-sub">First message ${esc(daysAgo(l.sent_at))}</div>
-        <div class="fu-actions">
-          <button class="btn btn-wa-line btn-small" type="button" data-fu="open">Open follow-up</button>
+      <div class="fu" data-id="${l.id}"><div class="fu-name">${esc(l.name)}</div><div class="fu-sub">First message ${esc(daysAgo(l.sent_at))}</div>
+        <div class="fu-actions"><button class="btn btn-wa-line btn-small" type="button" data-fu="open">Open follow-up</button>
           <button class="btn btn-line btn-small" type="button" data-fu="followed_up">Done</button>
-          <button class="btn btn-line btn-small" type="button" data-fu="replied">They replied</button>
-        </div>
-      </div>`).join("");
+          <button class="btn btn-line btn-small" type="button" data-fu="replied">They replied</button></div></div>`).join("");
   }
 
   function renderSendMain() {
     const main = $("#send-main");
     const l = state.queue[state.qIndex];
     if (!l) {
-      main.innerHTML = `<div class="send-done">
-        <h1>No one left to message</h1>
-        <p>Every lead with a ready message has been sent, skipped or marked. Find more businesses, or work through follow-ups on the right.</p>
-        <a class="btn btn-ink btn-big" href="#find">Find businesses</a>
-      </div>`;
+      main.innerHTML = `<div class="send-done"><h1>No one left to message</h1>
+        <p>Every lead with a ready message has been sent, skipped or marked. Find more businesses, or work through follow-ups.</p>
+        <a class="btn btn-ink btn-big" href="#find">Find businesses</a></div>`;
       return;
     }
     const landline = l.likely_mobile === 0 ? `<p class="warn-line">This looks like a landline, which usually isn't on WhatsApp.</p>` : "";
-    const check = (l.tech_notes || []).some((n) => n.includes("by hand"))
-      ? `<p class="warn-line">Open their website yourself first. The automatic check may be wrong if the site blocks scripts.</p>` : "";
+    const check = (l.tech_notes || []).some((n) => n.includes("by hand")) ? `<p class="warn-line">Open their website yourself first. The automatic check may be wrong if the site blocks scripts.</p>` : "";
     main.innerHTML = `
       <p class="send-pos">${state.qIndex + 1} of ${state.queue.length} ready to send</p>
       <h1 class="send-name">${esc(l.short_name || l.name)}</h1>
       ${l.short_name && l.short_name !== l.name ? `<p class="send-full">Listed on Google as "${esc(l.name)}"</p>` : ""}
       <p class="send-sub">${stamp(l.site_type)}<span>${esc([l.category, area(l.address)].filter(Boolean).join(", "))}</span>
-        ${l.rating ? `<span>${esc(l.rating)} ★ (${esc(l.reviews)})</span>` : ""}
-        <button class="btn-text" type="button" id="q-details">Details</button></p>
+        ${l.rating ? `<span>${esc(l.rating)} ★ (${esc(l.reviews)})</span>` : ""}<button class="btn-text" type="button" id="q-details">Details</button></p>
       ${(l.issues || []).length ? `<ul class="issues" style="margin:0 0 14px">${l.issues.slice(0, 3).map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
       ${landline}${check}
       <label class="sr-only" for="q-message">Message</label>
@@ -1108,13 +1099,7 @@
   async function sendAction(kind) {
     const l = state.queue[state.qIndex];
     if (!l) return;
-    if (kind === "open") {
-      const text = $("#q-message").value;
-      openWhatsApp(waLink(l.phone_digits, text));
-      state.awaitingSent = l.id;
-      $("#q-confirm").hidden = false;
-      return;
-    }
+    if (kind === "open") { openWhatsApp(waLink(l.phone_digits, $("#q-message").value)); state.awaitingSent = l.id; $("#q-confirm").hidden = false; return; }
     if (kind === "sent" || kind === "skip") {
       const updated = await markLead(l.id, kind === "sent" ? "sent" : "skipped");
       if (!updated) return;
@@ -1125,23 +1110,15 @@
       renderSendMain();
       return;
     }
-    if (kind === "next") {
-      state.qIndex = (state.qIndex + 1) % Math.max(1, state.queue.length);
-      state.awaitingSent = null;
-      renderSendMain();
-      return;
-    }
+    if (kind === "next") { state.qIndex = (state.qIndex + 1) % Math.max(1, state.queue.length); state.awaitingSent = null; renderSendMain(); return; }
     if (kind === "redraft") {
       const b = $("#q-redraft");
-      b.disabled = true;
-      b.textContent = "Writing…";
+      b.disabled = true; b.textContent = "Writing…";
       try {
         const updated = await api(`/api/leads/${l.id}/redraft`, { method: "POST" });
         Object.assign(l, updated);
         if (updated.warning) toast(updated.warning, true);
-      } catch (e) {
-        toast(e.message, true);
-      }
+      } catch (e) { fail(e); }
       renderSendMain();
     }
   }
@@ -1151,10 +1128,7 @@
     if (!t) return;
     const map = { "q-open": "open", "q-sent": "sent", "q-skip": "skip", "q-next": "next", "q-redraft": "redraft" };
     if (map[t.id]) return sendAction(map[t.id]);
-    if (t.id === "q-notsent") {
-      state.awaitingSent = null;
-      $("#q-confirm").hidden = true;
-    }
+    if (t.id === "q-notsent") { state.awaitingSent = null; $("#q-confirm").hidden = true; }
     if (t.id === "q-details") openDrawer(state.queue[state.qIndex].id);
   }
 
@@ -1168,7 +1142,7 @@
   }
 
   function onKey(e) {
-    if (e.key === "Escape" && !$("#drawer").hidden) return closeDrawer();
+    if (e.key === "Escape") { if (!$("#drawer").hidden) return closeDrawer(); if (!$("#place-list").hidden) $("#place-list").hidden = true; }
     if (state.view !== "send" || !$("#drawer").hidden) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.matches("input, textarea, select")) return;
@@ -1179,96 +1153,25 @@
     else if (k === "x") sendAction("skip");
   }
 
-  // ---------- settings ----------
+  // ---------- message settings ----------
 
-  const SETTING_FIELDS = [
-    "my_name", "my_business", "my_services", "offer", "my_city", "portfolio_link", "language",
-    "gemini_model", "gemini_fallback_models", "gemini_delay_seconds",
-    "max_places_calls_per_search", "monthly_places_cap", "daily_send_target", "followup_after_days",
-    "link_style", "country_code", "region_code", "use_pagespeed", "skip_ok_sites",
-  ];
-
-  function renderKeyState(keys) {
-    const set = (id, k, label) => {
-      const el = $(id);
-      el.textContent = k.set ? `Saved (${k.hint || "hidden"})` : `Missing. Paste your ${label} above.`;
-      el.className = `key-state ${k.set ? "ok" : "missing"}`;
-    };
-    set("#k-places-state", keys.GOOGLE_PLACES_KEY, "Google Places key");
-    set("#k-gemini-state", keys.GEMINI_KEY, "Gemini key");
-  }
+  const SETTING_FIELDS = ["my_name", "my_business", "my_services", "offer", "my_city", "portfolio_link", "language",
+    "daily_send_target", "followup_after_days", "link_style", "country_code", "region_code", "skip_ok_sites"];
 
   async function loadSettings() {
     let data;
-    try {
-      data = await api("/api/settings");
-    } catch (e) {
-      return toast(e.message, true);
-    }
+    try { data = await api("/api/settings"); } catch (e) { return fail(e); }
     state.settings = data.settings;
     const s = data.settings;
+    languageOptions($("#s-language"), s.language);
+    $("#lang-help").innerHTML = state.me.plan.languages.length < 3 ? `Hindi and Hinglish are on paid plans. <a href="#billing">See plans</a>` : "";
     for (const f of SETTING_FIELDS) {
       const el = $(`#s-${f}`);
-      if (!el) continue;
-      if (el.type === "checkbox") el.checked = Boolean(s[f]);
-      else el.value = Array.isArray(s[f]) ? s[f].join(", ") : s[f] ?? "";
+      if (!el || f === "language") continue;
+      if (el.type === "checkbox") el.checked = Boolean(s[f]); else el.value = s[f] ?? "";
     }
     $("#s-hours-start").value = s.business_hours[0];
     $("#s-hours-end").value = s.business_hours[1];
-    renderKeyState(data.keys);
-    renderPasswordSection();
-    const u = state.status?.usage || {};
-    const cap = s.monthly_places_cap;
-    $("#usage").innerHTML = `
-      <dt>Google Places calls this month</dt><dd>${u.places_month ?? 0} of ${cap} (free up to 1,000)</dd>
-      <dt>Gemini messages today</dt><dd>${u.gemini_today ?? 0}</dd>
-      <dt>Gemini messages this month</dt><dd>${u.gemini_month ?? 0}</dd>
-      <dt>PageSpeed checks today</dt><dd>${u.pagespeed_today ?? 0}</dd>`;
-  }
-
-  async function renderPasswordSection() {
-    let st;
-    try { st = await api("/api/auth/state"); } catch { return; }
-    $("#pw-current-field").hidden = !st.enabled;
-    $("#pw-save").textContent = st.enabled ? "Change password" : "Set password";
-    $("#pw-remove").hidden = !st.enabled;
-    $("#pw-lock").hidden = !st.enabled;
-    $("#pw-help").textContent = st.enabled
-      ? "The dashboard is locked with a password. To use it on your phone, start it with: python run.py --phone"
-      : "Lock the dashboard with a password. You need one before opening it on your phone.";
-  }
-
-  async function savePassword(remove = false) {
-    const body = { current: $("#pw-current").value, new: remove ? "" : $("#pw-new").value };
-    if (!remove && body.new.length < 6) return toast("Use at least 6 characters.", true);
-    if (remove && !confirm("Remove the password? Anyone who can open the dashboard will be able to use it.")) return;
-    try {
-      await api("/api/auth/password", { method: "POST", body });
-      $("#pw-current").value = "";
-      $("#pw-new").value = "";
-      toast(remove ? "Password removed." : "Password saved.");
-      renderPasswordSection();
-    } catch (e) {
-      toast(e.message, true);
-    }
-  }
-
-  async function restoreBackup(e) {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    if (!confirm(`Restore "${file.name}"? This replaces your current searches and businesses.`)) return;
-    const form = new FormData();
-    form.append("file", file);
-    try {
-      const res = await fetch("/api/restore", { method: "POST", body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Restore failed.");
-      toast(`Backup restored: ${data.counts.total} businesses.`);
-      refreshStatus();
-    } catch (err) {
-      toast(err.message, true);
-    }
   }
 
   async function saveSettings(e) {
@@ -1276,49 +1179,257 @@
     const body = {};
     for (const f of SETTING_FIELDS) {
       const el = $(`#s-${f}`);
-      if (!el) continue;
-      body[f] = el.type === "checkbox" ? el.checked : el.value;
+      if (el) body[f] = el.type === "checkbox" ? el.checked : el.value;
     }
     body.business_hours = [parseInt($("#s-hours-start").value || "10", 10), parseInt($("#s-hours-end").value || "19", 10)];
     try {
-      const data = await api("/api/settings", { method: "POST", body });
-      state.settings = data.settings;
+      state.settings = (await api("/api/settings", { method: "POST", body })).settings;
       toast("Settings saved.");
       refreshStatus();
-    } catch (err) {
-      toast(err.message, true);
-    }
+    } catch (err) { fail(err); }
   }
 
-  async function saveKeys() {
-    const body = { GOOGLE_PLACES_KEY: $("#k-places").value.trim(), GEMINI_KEY: $("#k-gemini").value.trim() };
-    if (!body.GOOGLE_PLACES_KEY && !body.GEMINI_KEY) return toast("Paste a key first.", true);
-    try {
-      const data = await api("/api/keys", { method: "POST", body });
-      $("#k-places").value = "";
-      $("#k-gemini").value = "";
-      renderKeyState(data.keys);
-      toast("Keys saved to .env.");
-      refreshStatus();
-    } catch (e) {
-      toast(e.message, true);
-    }
+  // ---------- team ----------
+
+  async function loadTeam() {
+    let t;
+    try { t = await api("/api/team"); } catch (e) { return fail(e); }
+    const me = state.me.user;
+    const canAdd = t.can_manage && t.seats_used < t.seats;
+    $("#view-team").innerHTML = `
+      <h1 class="display view-title">Team</h1>
+      <p class="view-sub">People in <b>${esc(t.workspace.name)}</b> share its leads, campaigns and message settings.</p>
+      <div class="narrow stack">
+        <section class="card set-group" style="padding-bottom:20px">
+          <h2>Members <span class="pill">${t.seats_used} of ${t.seats} seat${t.seats === 1 ? "" : "s"} used</span></h2>
+          ${t.members.map((m) => `<div class="member"><span class="avatar">${esc((m.name || m.email).slice(0, 1).toUpperCase())}</span>
+            <span class="member-main"><b>${esc(m.name || m.email)}${m.id === me.id ? " (you)" : ""}</b><span>${esc(m.email)}</span></span>
+            <span class="role">${m.role === "owner" ? "Owner" : "Member"}</span>
+            ${m.role !== "owner" && (t.can_manage || m.id === me.id) ? `<button class="btn btn-small btn-line" type="button" data-remove="${m.id}">${m.id === me.id ? "Leave" : "Remove"}</button>` : ""}</div>`).join("")}
+          ${t.invites.map((i) => `<div class="member"><span class="avatar">@</span><span class="member-main"><b>${esc(i.email)}</b><span>Invite sent, waiting to join</span></span>
+            <button class="btn btn-small btn-line" type="button" data-revoke="${i.id}">Cancel invite</button></div>`).join("")}
+          ${t.can_manage ? (canAdd ? `<form class="inline-form" id="invite-form"><label class="sr-only" for="invite-email">Email</label>
+              <input class="input" id="invite-email" type="email" placeholder="teammate@example.com" required><button class="btn btn-ink" type="submit">Send invite</button></form>`
+            : `<p class="field-help" style="margin-top:14px">Your plan has ${t.seats} seat${t.seats === 1 ? "" : "s"}. <a href="#billing">Upgrade to Pro or Agency</a> to add teammates.</p>`) : ""}
+        </section>
+        ${t.can_manage ? `<section class="card set-group" style="padding-bottom:20px"><h2>Workspace name</h2>
+          <form class="inline-form" id="rename-form" style="margin-top:0"><label class="sr-only" for="ws-name">Workspace name</label>
+            <input class="input" id="ws-name" value="${esc(t.workspace.name)}" maxlength="80" required><button class="btn btn-line" type="submit">Rename</button></form></section>` : ""}
+      </div>`;
+    $("#invite-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await api("/api/team/invite", { method: "POST", body: { email: $("#invite-email").value } }); toast("Invite sent."); loadTeam(); } catch (err) { fail(err); }
+    });
+    $("#rename-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { const r = await api("/api/team/rename", { method: "POST", body: { name: $("#ws-name").value } }); state.me.workspace.name = r.name; renderShell(); toast("Renamed."); } catch (err) { fail(err); }
+    });
   }
 
-  async function testGemini() {
-    const b = $("#test-gemini");
-    b.disabled = true;
-    b.textContent = "Checking…";
+  async function onTeamClick(e) {
+    const rm = e.target.closest("[data-remove]");
+    const rv = e.target.closest("[data-revoke]");
+    if (!rm && !rv) return;
     try {
-      const data = await api("/api/test/gemini", { method: "POST" });
-      $("#model-list").innerHTML = data.models.map((m) => `<option value="${esc(m)}">`).join("");
-      toast(`Gemini key works. ${data.models.length} models available; pick one in the Main model box.`);
-    } catch (e) {
-      toast(e.message, true);
-    } finally {
-      b.disabled = false;
-      b.textContent = "Check Gemini key";
+      if (rm) {
+        const self = Number(rm.dataset.remove) === state.me.user.id;
+        if (!confirm(self ? "Leave this workspace? You'll lose access to its leads." : "Remove this teammate? They'll lose access straight away.")) return;
+        await api(`/api/team/members/${rm.dataset.remove}`, { method: "DELETE" });
+        if (self) { location.hash = "#overview"; return location.reload(); }
+        toast("Removed.");
+      } else {
+        await api(`/api/team/invites/${rv.dataset.revoke}`, { method: "DELETE" });
+        toast("Invite cancelled.");
+      }
+    } catch (err) { fail(err); }
+    loadTeam();
+  }
+
+  // ---------- billing ----------
+
+  async function loadBilling(params) {
+    let b;
+    try { b = await api("/api/billing"); } catch (e) { return fail(e); }
+    state.billing = b;
+    const want = params?.get("plan");
+    if (params?.get("interval")) state.billingInterval = params.get("interval") === "yearly" ? "yearly" : "monthly";
+    else state.billingInterval = b.interval || "monthly";
+    renderBilling(want);
+  }
+
+  function meterBlock(label, used, limit, sub) {
+    const pct = Math.min(100, (used / Math.max(1, limit)) * 100);
+    return `<div class="meter-block"><div class="num">${esc(label)}: ${num(used)} of ${num(limit)}</div>
+      <span class="meter ${pct >= 85 ? "warn" : ""}"><span style="width:${pct}%"></span></span><div class="sub">${esc(sub)}</div></div>`;
+  }
+
+  function renderBilling(wantPlan) {
+    const b = state.billing;
+    const sub = b.subscription;
+    const cur = b.plan;
+    const iv = state.billingInterval;
+    const status = !sub ? "" : sub.cancel_at_period_end ? `<span class="pill pill-warn">Ends ${esc(longDate(sub.current_end))}</span>`
+      : sub.status === "pending" ? `<span class="pill pill-warn">Payment retrying</span>`
+      : `<span class="pill pill-ok">Active</span>`;
+    const renew = sub && sub.current_end && !sub.cancel_at_period_end ? `Renews on ${longDate(sub.current_end)}.` : "";
+    const pending = sub?.pending_plan ? ` Changes to ${esc(sub.pending_plan)} at the end of this period.` : "";
+    const u = b.usage;
+    const card = (p) => {
+      const isCur = p.id === cur.id && (p.id === "free" || b.interval === iv);
+      const price = p.price_monthly === 0 ? "₹0" : iv === "yearly" ? inr(Math.round(p.price_yearly / 12)) : inr(p.price_monthly);
+      const billed = p.price_monthly === 0 ? "forever" : iv === "yearly" ? `/ month, billed ${inr(p.price_yearly)} yearly` : "/ month";
+      let btn;
+      if (isCur) btn = `<button class="btn btn-line btn-block" type="button" disabled>Current plan</button>`;
+      else if (p.id === "free") btn = sub && !sub.cancel_at_period_end && b.can_manage ? `<button class="btn btn-line btn-block" type="button" data-cancel>Move to Free</button>` : `<button class="btn btn-line btn-block" type="button" disabled>Free</button>`;
+      else if (!b.can_manage) btn = `<button class="btn btn-line btn-block" type="button" disabled>Ask the owner</button>`;
+      else {
+        const up = ["free", "solo", "pro", "agency"].indexOf(p.id) > ["free", "solo", "pro", "agency"].indexOf(cur.id);
+        btn = `<button class="btn ${up ? "btn-ink" : "btn-line"} btn-block" type="button" data-choose="${p.id}">${up ? "Upgrade" : "Switch"} to ${esc(p.name)}</button>`;
+      }
+      return `<article class="card app-plan ${isCur ? "current" : ""} ${wantPlan === p.id ? "current" : ""}">
+        <h3>${esc(p.name)}</h3><p class="muted" style="margin:0;font-size:13.5px">${esc(p.tagline)}</p>
+        <p class="price">${price} <small>${esc(billed)}</small></p>
+        <ul>${p.highlights.slice(0, 4).map((h) => `<li>${esc(h)}</li>`).join("")}</ul>${btn}</article>`;
+    };
+    $("#view-billing").innerHTML = `
+      <h1 class="display view-title">Plan and billing</h1>
+      <p class="view-sub">Usage resets on ${esc(u.resets_on)}. Repeat searches and duplicates are never counted.</p>
+      ${wantPlan && wantPlan !== cur.id && b.can_manage ? `<div class="banner info" style="margin:0 0 16px"><p>You picked the <b>${esc(wantPlan)}</b> plan (${esc(iv)}). Continue to payment when you're ready.</p>
+        <button class="btn btn-ink btn-small" type="button" data-choose="${esc(wantPlan)}">Continue to payment</button></div>` : ""}
+      <div class="stack">
+        <section class="card set-group" style="padding-bottom:22px">
+          <div class="plan-now"><div><h2>${esc(cur.name)} plan ${status}</h2><p>${cur.price_monthly ? `${esc(b.interval === "yearly" ? "Billed yearly" : "Billed monthly")}. ${esc(renew)}${pending}` : "Free forever. Upgrade any time."}</p></div>
+            ${sub && !sub.cancel_at_period_end && b.can_manage ? `<button class="btn btn-line" type="button" data-cancel>Cancel plan</button>` : ""}</div>
+          <div class="meters">
+            ${meterBlock("New leads", u.leads_used, u.leads_limit, "Businesses saved with a check and a message")}
+            ${meterBlock("AI rewrites", u.rewrites_used, u.rewrites_limit, "Editing by hand is always free")}
+            ${meterBlock("Google lookups", u.lookups_used, u.lookups_limit, "Repeat searches use saved results")}
+          </div>
+        </section>
+        <section>
+          <div class="interval-toggle" role="group" aria-label="Billing period">
+            <button type="button" class="seg" data-iv="monthly" aria-pressed="${iv === "monthly"}">Monthly</button>
+            <button type="button" class="seg" data-iv="yearly" aria-pressed="${iv === "yearly"}">Yearly, 2 months free</button>
+          </div>
+          <div class="app-plans">${b.plans.map(card).join("")}</div>
+          <p class="field-help" style="margin-top:12px">Payments by UPI Autopay, card or net banking through Razorpay. Prices in INR, GST extra where applicable. <a href="/refunds" target="_blank">Refund policy</a></p>
+        </section>
+      </div>`;
+  }
+
+  async function onBillingClick(e) {
+    const ivBtn = e.target.closest("[data-iv]");
+    if (ivBtn) { state.billingInterval = ivBtn.dataset.iv; return renderBilling(); }
+    if (e.target.closest("[data-cancel]")) {
+      const end = state.billing.subscription?.current_end;
+      if (!confirm(`Cancel your plan? You keep it until ${longDate(end) || "the end of this period"}, then move to Free. Your leads stay.`)) return;
+      try { const r = await api("/api/billing/cancel", { method: "POST" }); state.billing = { ...state.billing, ...r.billing }; renderBilling(); toast("Your plan will end at the end of this period."); }
+      catch (err) { fail(err); }
+      return;
     }
+    const choose = e.target.closest("[data-choose]");
+    if (!choose) return;
+    const plan = choose.dataset.choose;
+    choose.disabled = true;
+    try {
+      const r = await api("/api/billing/checkout", { method: "POST", body: { plan, interval: state.billingInterval } });
+      if (r.changed) {
+        state.billing = { ...state.billing, ...r.billing };
+        await refreshStatus();
+        state.me.plan = state.status.plan;
+        renderBilling();
+        return toast(r.scheduled ? "Your plan will change at the end of this billing period." : "Plan upgraded. Enjoy the extra leads.");
+      }
+      await openCheckout(r);
+    } catch (err) { fail(err); }
+    choose.disabled = false;
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      if ([...document.scripts].some((s) => s.src === src)) return resolve();
+      const s = document.createElement("script");
+      s.src = src; s.onload = resolve; s.onerror = () => reject(new Error("Couldn't load the payment window. Check your connection."));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function openCheckout(r) {
+    await loadScript("https://checkout.razorpay.com/v1/checkout.js");
+    const rzp = new window.Razorpay({
+      key: r.key_id, subscription_id: r.subscription_id, name: r.brand, description: r.description,
+      prefill: r.prefill, theme: { color: "#17171A" },
+      handler: async (resp) => {
+        try {
+          const v = await api("/api/billing/verify", { method: "POST", body: resp });
+          state.billing = { ...state.billing, ...v.billing };
+          await refreshStatus();
+          state.me.plan = state.status.plan;
+          location.hash = "#billing";
+          renderBilling();
+          toast("Payment done. Your new plan is active.");
+        } catch (err) { fail(err); }
+      },
+      modal: { ondismiss: () => toast("Payment window closed. You haven't been charged.") },
+    });
+    rzp.open();
+  }
+
+  // ---------- account ----------
+
+  function loadAccount() {
+    const u = state.me.user;
+    $("#view-account").innerHTML = `
+      <h1 class="display view-title">Account</h1>
+      <p class="view-sub">Signed in as ${esc(u.email)}.</p>
+      <div class="narrow stack">
+        <section class="card set-group" style="padding-bottom:20px"><h2>Profile</h2>
+          <form class="inline-form" id="acct-form" style="margin-top:0"><label class="sr-only" for="acct-name-in">Your name</label>
+            <input class="input" id="acct-name-in" value="${esc(u.name)}" maxlength="120" placeholder="Your name"><button class="btn btn-line" type="submit">Save name</button></form>
+          <p class="field-help" style="margin-top:12px">Email: ${esc(u.email)} ${u.verified ? `<span class="pill pill-ok">Confirmed</span>` : `<span class="pill pill-warn">Not confirmed</span> <button class="btn-text" type="button" id="acct-resend">Resend link</button>`}</p>
+        </section>
+        <section class="card set-group" style="padding-bottom:20px"><h2>Password</h2>
+          <form id="pw-form" class="field-grid">
+            <div class="field"><label for="pw-current">Current password</label><input id="pw-current" type="password" autocomplete="current-password" required></div>
+            <div class="field"><label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password" minlength="8" required></div>
+            <div><button class="btn btn-line" type="submit">Change password</button></div>
+          </form>
+        </section>
+        <section class="card set-group" style="padding-bottom:20px"><h2>Sessions</h2>
+          <div class="row-actions">
+            <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="${esc(CSRF)}"><button class="btn btn-line" type="submit">Sign out</button></form>
+            <button class="btn btn-line" type="button" id="logout-all">Sign out everywhere</button>
+          </div>
+        </section>
+        <section class="card set-group danger-zone" style="padding-bottom:20px"><h2>Delete account</h2>
+          <p class="set-help" style="margin-top:-6px">Deletes your account${isOwner() ? ", this workspace, its leads, campaigns and team access, and cancels any paid plan" : ""}. This can't be undone. Download your leads first if you want to keep them.</p>
+          <form class="inline-form" id="delete-form" style="margin-top:0"><label class="sr-only" for="del-pw">Password</label>
+            <input class="input" id="del-pw" type="password" placeholder="Your password to confirm" autocomplete="current-password" required>
+            <button class="btn btn-danger-solid" type="submit">Delete my account</button></form>
+        </section>
+      </div>`;
+    $("#acct-resend")?.addEventListener("click", resendVerification);
+    $("#acct-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { const r = await api("/api/account", { method: "POST", body: { name: $("#acct-name-in").value } }); state.me.user.name = r.name; renderShell(); toast("Saved."); } catch (err) { fail(err); }
+    });
+    $("#pw-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/account/password", { method: "POST", body: { current: $("#pw-current").value, new: $("#pw-new").value } });
+        toast("Password changed. Other devices were signed out.");
+        location.reload();
+      } catch (err) { fail(err); }
+    });
+    $("#logout-all").addEventListener("click", async () => {
+      if (!confirm("Sign out on every device, including this one?")) return;
+      try { await api("/api/account/logout-all", { method: "POST" }); location.href = "/login"; } catch (err) { fail(err); }
+    });
+    $("#delete-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!confirm("Really delete your account? This can't be undone.")) return;
+      try { await api("/api/account/delete", { method: "POST", body: { password: $("#del-pw").value } }); location.href = "/"; } catch (err) { fail(err); }
+    });
   }
 
   // ---------- wiring ----------
@@ -1326,68 +1437,54 @@
   function wire() {
     renderIdeas();
     $("#find-form").addEventListener("submit", submitFind);
-    ["#f-category", "#f-wanted"].forEach((s) => $(s).addEventListener("input", (e) => {
-      fitSlot(e.target);
-      updateFindHint();
-    }));
-    $("#f-location").addEventListener("input", (e) => {
-      fitSlot(e.target);
-      updateFindHint();
+    ["#f-category", "#f-wanted"].forEach((s) => $(s).addEventListener("input", (e) => { fitSlot(e.target); updateFindHint(); }));
+    $("#f-location").addEventListener("input", (e) => { fitSlot(e.target); updateFindHint(); lookupPlace(e.target.value.trim()); });
+    $("#place-list").addEventListener("mousedown", (e) => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pickPlace(Number(li.dataset.i)); } });
+    $("#f-location").addEventListener("keydown", (e) => {
+      const list = $("#place-list");
+      if (list.hidden) return;
+      const items = $$("li[data-i]", list);
+      let i = items.findIndex((li) => li.getAttribute("aria-selected") === "true");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        i = e.key === "ArrowDown" ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+        items.forEach((li, n) => li.setAttribute("aria-selected", String(n === i)));
+      } else if (e.key === "Enter" && i >= 0) { e.preventDefault(); pickPlace(Number(items[i].dataset.i)); }
     });
+    $("#f-location").addEventListener("blur", () => setTimeout(() => ($("#place-list").hidden = true), 150));
+    $$(".seg[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+    $("#f-radius").addEventListener("input", (e) => setRadius(Number(e.target.value)));
+    $("#f-pincode").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); });
 
     $("#history-detail").addEventListener("click", onHistoryClick);
     $("#history-detail").addEventListener("change", onHistoryChange);
     $("#history-detail").addEventListener("input", (e) => {
       if (!e.target.matches(".reply-box")) return;
-      const tr = e.target.closest("tr[data-id]");
-      saveField(Number(tr.dataset.id), "reply_text", e.target.value, 900);
+      saveField(Number(e.target.closest("tr[data-id]").dataset.id), "reply_text", e.target.value, 900);
     });
     $("#h-q").addEventListener("input", debounce((e) => { state.historyQ = e.target.value.trim(); renderHistoryList(); }, 200));
 
-    $("#lock-form").addEventListener("submit", unlock);
-    $("#pw-save").addEventListener("click", () => savePassword(false));
-    $("#pw-remove").addEventListener("click", () => savePassword(true));
-    $("#pw-lock").addEventListener("click", async () => {
-      await api("/api/auth/logout", { method: "POST" });
-      showLock();
-    });
-    $("#restore-file").addEventListener("change", restoreBackup);
     fitAllSlots();
     document.fonts?.ready.then(fitAllSlots);
     window.addEventListener("resize", debounce(fitAllSlots, 150));
-    $("#job-stop").addEventListener("click", async () => {
-      await api("/api/searches/cancel", { method: "POST" });
-      toast("Stopping after the current business…");
+    $("#job-stop").addEventListener("click", async (e) => {
+      try { await api("/api/searches/cancel", { method: "POST", body: { id: Number(e.target.dataset.id) || null } }); toast("Stopping after the current businesses…"); } catch (err) { fail(err); }
     });
 
-    $("#l-types").addEventListener("click", (e) => {
-      const c = e.target.closest(".chip");
-      if (!c) return;
-      state.filters.type = c.dataset.type;
-      loadLeads();
-    });
+    $("#l-types").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; state.filters.type = c.dataset.type; loadLeads(); });
     $("#l-status").addEventListener("change", (e) => { state.filters.status = e.target.value; loadLeads(); });
     $("#l-sort").addEventListener("change", (e) => { state.filters.sort = e.target.value; loadLeads(); });
     $("#l-q").addEventListener("input", debounce((e) => { state.filters.q = e.target.value.trim(); loadLeads(); }, 250));
-    $("#l-search-note").addEventListener("click", (e) => {
-      if (e.target.id === "l-clear-search") location.hash = "#leads";
-    });
-    $("#ledger-body").addEventListener("click", (e) => {
-      const tr = e.target.closest("tr[data-id]");
-      if (tr) openDrawer(Number(tr.dataset.id));
-    });
+    $("#l-search-note").addEventListener("click", (e) => { if (e.target.id === "l-clear-search") location.hash = "#leads"; });
+    $("#ledger-body").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openDrawer(Number(tr.dataset.id)); });
     $("#ledger-body").addEventListener("keydown", (e) => {
       const tr = e.target.closest("tr[data-id]");
-      if (tr && (e.key === "Enter" || e.key === " ")) {
-        e.preventDefault();
-        openDrawer(Number(tr.dataset.id));
-      }
+      if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDrawer(Number(tr.dataset.id)); }
     });
 
     $("#drawer").addEventListener("click", onDrawerClick);
     $("#drawer").addEventListener("input", onDrawerInput);
     $("#scrim").addEventListener("click", closeDrawer);
-
     $("#results-body").addEventListener("click", onResultsClick);
     $("#send-main").addEventListener("click", onSendClick);
     $("#send-main").addEventListener("input", (e) => {
@@ -1399,26 +1496,34 @@
       saveMessage(l.id, "message", e.target.value);
     });
     $("#s-followups").addEventListener("click", onFollowupClick);
+    $("#view-billing").addEventListener("click", onBillingClick);
+    $("#view-team").addEventListener("click", onTeamClick);
     document.addEventListener("keydown", onKey);
-
     $("#settings-form").addEventListener("submit", saveSettings);
-    $("#save-keys").addEventListener("click", saveKeys);
-    $("#test-gemini").addEventListener("click", testGemini);
+    $("#welcome-form").addEventListener("submit", saveWelcome);
+    $("#welcome-skip").addEventListener("click", () => api("/api/onboarding/done", { method: "POST" }).catch(() => {}));
 
+    $("#menu-btn").addEventListener("click", () => { $("#side").classList.add("open"); $("#menu-btn").setAttribute("aria-expanded", "true"); });
+    $("#side-close").addEventListener("click", closeMenu);
     window.addEventListener("hashchange", route);
     setInterval(() => { if (!document.hidden) refreshStatus(); }, 30000);
   }
 
-  const theme = new URLSearchParams(location.search).get("theme");
-  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-
   async function boot() {
     wire();
     try {
-      const st = await api("/api/auth/state");
-      if (st.enabled && !st.unlocked) return showLock();
-    } catch { /* route() will show the connection error */ }
-    route();
+      state.me = await api("/api/me");
+    } catch (e) {
+      document.querySelector("main#app").innerHTML = `<div class="empty card"><h2>Couldn't load your workspace</h2><p>${esc(e.message)}</p><a class="btn btn-ink" href="/app">Try again</a></div>`;
+      return;
+    }
+    renderShell();
+    try {
+      JSON.parse($("#flash").textContent || "[]").forEach(([cat, msg]) => toast(msg, cat === "error"));
+    } catch { /* no flash */ }
+    const target = !location.hash && !state.me.workspace.onboarded ? "#welcome" : (location.hash || "#overview");
+    if (target !== location.hash) location.hash = target; // hashchange runs route()
+    else route();
   }
 
   boot();

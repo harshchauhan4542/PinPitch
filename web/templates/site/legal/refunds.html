@@ -1,0 +1,22 @@
+{% extends "site/legal/_layout.html" %}
+{% block title %}Refund and cancellation policy · {{ brand }}{% endblock %}
+{% block heading %}Refund and cancellation policy{% endblock %}
+{% block content %}
+<h2>Cancelling</h2>
+<p>You can cancel a paid plan any time from <strong>Billing</strong> in the app. Your plan stays active until the end of the period you've paid for, and then your workspace moves to the Free plan. Your leads, history and settings are kept.</p>
+
+<h2>Refunds</h2>
+<ul>
+  <li><strong>First payment:</strong> if the Service isn't right for you, email us within 7 days of your first payment on a plan for a full refund, as long as you've used less than half of that month's leads.</li>
+  <li><strong>Renewals:</strong> renewals aren't refunded, but you can cancel before the renewal date to avoid being charged.</li>
+  <li><strong>Yearly plans:</strong> if you cancel a yearly plan within 14 days of paying, we refund the months you haven't started.</li>
+  <li><strong>Our mistakes:</strong> if you were charged twice or charged after cancelling, we refund the extra charge in full.</li>
+  <li><strong>Service problems:</strong> if the Service is unavailable for more than 72 hours in a row because of a fault on our side, we credit or refund the affected days.</li>
+</ul>
+
+<h2>How refunds are paid</h2>
+<p>Approved refunds go back to the original payment method through Razorpay within 5 to 7 working days. Your bank may take a little longer to show it.</p>
+
+<h2>How to ask</h2>
+<p>Email {{ legal.email }} from your account email with your workspace name and the payment date. We reply within 2 working days.</p>
+{% endblock %}

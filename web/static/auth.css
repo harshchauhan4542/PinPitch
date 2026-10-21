@@ -1,0 +1,31 @@
+/* Sign in, sign up and account emails landing pages */
+.auth-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); min-height: 100vh; }
+.auth-main { display: flex; flex-direction: column; align-items: center; padding: 32px 24px; }
+.auth-main > .logo { align-self: flex-start; margin-left: max(0px, calc(50% - 220px)); }
+.auth-card { width: min(440px, 100%); margin: auto 0; padding: 40px 0; }
+.auth-title { font-size: 40px; margin: 0 0 8px; }
+.auth-sub { color: var(--mute); margin: 0 0 28px; }
+.auth-switch { margin: 22px 0 0; color: var(--mute); font-size: 15px; text-align: center; }
+.auth-switch a, .check a { color: var(--ink); font-weight: 600; }
+.auth-foot { font-size: 13px; color: var(--faint); margin: 0; }
+.auth-foot a { color: var(--mute); text-decoration: none; }
+.label-row { display: flex; justify-content: space-between; align-items: baseline; }
+.label-row a { font-weight: 500; font-size: 13.5px; color: var(--mute); }
+.auth .btn-big { margin-top: 8px; }
+
+.auth-side { background: var(--paper-2); border-left: 1px solid var(--line); display: flex; align-items: center; padding: 48px; position: relative; overflow: hidden; }
+.auth-side::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(var(--line-2) 1px, transparent 1px); background-size: 22px 22px; opacity: .55; mask-image: linear-gradient(160deg, #000 10%, transparent 70%); -webkit-mask-image: linear-gradient(160deg, #000 10%, transparent 70%); }
+.auth-side-inner { position: relative; max-width: 440px; margin: 0 auto; }
+.auth-quote { font: italic 400 30px/1.35 var(--display); letter-spacing: -.01em; margin: 0 0 18px; color: var(--ink); }
+.auth-caption { color: var(--ink-2); margin: 0 0 30px; }
+.auth-points { list-style: none; margin: 0; padding: 22px 0 0; border-top: 1px solid var(--line-2); display: grid; gap: 10px; color: var(--ink-2); font-size: 15px; }
+.auth-points li { padding-left: 22px; position: relative; }
+.auth-points li::before { content: ""; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+@media (max-width: 900px) {
+  .auth-grid { grid-template-columns: 1fr; }
+  .auth-side { display: none; }
+  .auth-main > .logo { margin-left: 0; }
+  .auth-main { padding: 20px 16px; }
+  .auth-title { font-size: 34px; }
+}

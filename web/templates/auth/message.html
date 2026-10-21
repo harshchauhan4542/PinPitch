@@ -1,0 +1,7 @@
+{% extends "auth/layout.html" %}
+{% block title %}{{ title }} · {{ brand }}{% endblock %}
+{% block card %}
+<h1 class="display auth-title">{{ title }}</h1>
+<p class="auth-sub">{{ body }}</p>
+{% if action %}<a class="btn btn-ink btn-big btn-block" href="{{ action[1] }}">{{ action[0] }}</a>{% endif %}
+{% endblock %}

@@ -1,5 +1,5 @@
 """Excel export (leads.xlsx) with clickable WhatsApp links and a Status dropdown."""
-from datetime import datetime
+from io import BytesIO
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -7,7 +7,6 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import scoring
 from .phone import whatsapp_link
-from .settings import EXPORT_DIR
 
 TYPE_LABELS = {
     "none": "No website", "social": "Social page only", "broken": "Broken site",
@@ -22,7 +21,8 @@ COLUMNS = [
 ]
 
 
-def export(leads, path=None, link_style="web"):
+def export(leads, link_style="web"):
+    """Return the workbook as bytes."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Leads"
@@ -45,6 +45,9 @@ def export(leads, path=None, link_style="web"):
             lead.get("reply_text") or "", (lead.get("sent_at") or "").replace("T", " ")[:16], lead.get("distance_km"),
         ])
         row = ws.max_row
+        for c in ws[row]:  # text from Google listings is untrusted: never let it run as a formula
+            if c.data_type == "f":
+                c.data_type = "s"
         if link:
             c = ws.cell(row=row, column=6)
             c.hyperlink = link
@@ -65,9 +68,6 @@ def export(leads, path=None, link_style="web"):
     ws.freeze_panes = "B2"
     ws.auto_filter.ref = ws.dimensions
 
-    if path is None:
-        path = EXPORT_DIR / "leads.xlsx"
-        if path.exists():
-            path = EXPORT_DIR / f"leads_{datetime.now():%Y%m%d_%H%M%S}.xlsx"
-    wb.save(path)
-    return path
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

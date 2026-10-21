@@ -2,15 +2,18 @@
 
 Gemini writes the first message from audit facts only. If Gemini is missing, out of free
 quota, or fails, a hand-written template is used instead so the pipeline never stops.
+
+The settings dict carries the workspace profile plus the platform's AI settings:
+    _gemini_key, gemini_model, gemini_fallback_models, gemini_delay_seconds,
+    _on_ai_call  callback that counts one Gemini call
+    _scope       keeps message openings varied within one workspace
 """
 import random
 import re
 import threading
 import time
 
-from . import db
-from .settings import get_key
-
+# One platform key is shared by every workspace, so calls are spaced out process-wide.
 _turn_lock = threading.Lock()
 _last_call = [0.0]
 _clients = {}
@@ -84,9 +87,9 @@ def generate(prompt, system, settings):
     """Return (text, model). Tries each model in turn; raises DraftError if all fail."""
     from google.genai import errors, types
 
-    key = get_key("GEMINI_KEY")
+    key = settings.get("_gemini_key")
     if not key:
-        raise DraftError("No Gemini key yet. Add it in Settings.")
+        raise DraftError("AI writing isn't configured on the server.")
     client = _client(key)
     delay = max(0, int(settings.get("gemini_delay_seconds", 6)))
     last = "Gemini did not return a message."
@@ -103,7 +106,8 @@ def generate(prompt, system, settings):
                 resp = client.models.generate_content(
                     model=model, contents=prompt, config=types.GenerateContentConfig(**config),
                 )
-                db.bump_usage("gemini")
+                if settings.get("_on_ai_call"):
+                    settings["_on_ai_call"]()
                 text = _clean(resp.text or "")
                 if text:
                     return text, model
@@ -122,9 +126,9 @@ def generate(prompt, system, settings):
                     time.sleep(10 * (attempt + 1))
                     continue
                 if e.code in (401, 403) or "API key not valid" in msg or "API_KEY_INVALID" in msg:
-                    raise DraftError("Gemini rejected the key. Paste a fresh key from Google AI Studio in Settings.")
+                    raise DraftError("The AI provider rejected the platform key.")
                 if e.code == 404 or "not found" in msg.lower() or "not supported" in msg.lower():
-                    last = f"Model '{model}' is not available. Pick another in Settings."
+                    last = f"Model '{model}' is not available."
                     break
                 if e.code and e.code >= 500:
                     last = f"{model}: Google server error {e.code}."
@@ -139,9 +143,8 @@ def generate(prompt, system, settings):
     raise DraftError(last)
 
 
-def list_models():
-    """Text models this key can use, for the Settings dropdown."""
-    key = get_key("GEMINI_KEY")
+def list_models(key):
+    """Text models this key can use."""
     if not key:
         raise DraftError("No Gemini key yet.")
     names = []
@@ -257,7 +260,8 @@ LINK_LINES = [
     "Here's my work if you'd like to have a look: {link}",
 ]
 
-_recent_openings = []  # first lines of the last few messages, so the next one starts differently
+_recent_openings = {}  # per workspace: first lines of recent messages, so the next one starts differently
+_openings_lock = threading.Lock()
 
 
 def _main_fact(lead):
@@ -331,8 +335,9 @@ def build_prompt(lead, settings):
     ]
     if language == "English":
         style.insert(0, f"Greeting word to use: {random.choice(GREETINGS)}")
-    if _recent_openings:
-        style.append("Do NOT start like any of these recent messages: " + " | ".join(_recent_openings[-4:]))
+    recent = _recent_openings.get(settings.get("_scope"), [])
+    if recent:
+        style.append("Do NOT start like any of these recent messages: " + " | ".join(recent[-4:]))
 
     return (
         "\n".join(facts)
@@ -343,10 +348,14 @@ def build_prompt(lead, settings):
     )
 
 
-def _remember_opening(text):
+def _remember_opening(text, scope=None):
     first = text.strip().split("\n")[0][:70]
-    _recent_openings.append(first)
-    del _recent_openings[:-6]
+    with _openings_lock:
+        if len(_recent_openings) > 5000:
+            _recent_openings.clear()
+        recent = _recent_openings.setdefault(scope, [])
+        recent.append(first)
+        del recent[:-6]
 
 
 # ---------- templates (used when Gemini is unavailable) ----------
@@ -455,12 +464,12 @@ def followup_message(lead, settings):
 
 def draft_message(lead, settings, use_gemini=True):
     """Return (text, source, error). Never raises."""
-    if use_gemini and get_key("GEMINI_KEY"):
+    if use_gemini and settings.get("_gemini_key"):
         try:
             text, model = generate(build_prompt(lead, settings), SYSTEM, settings)
-            _remember_opening(text)
+            _remember_opening(text, settings.get("_scope"))
             return text + _signature(settings), f"ai:{model}", ""
         except DraftError as e:
             return template_message(lead, settings), "template", str(e)
-    reason = "" if not use_gemini else "No Gemini key yet, used a template."
+    reason = "" if not use_gemini else "AI writing is off, so a template was used."
     return template_message(lead, settings), "template", reason

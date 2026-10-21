@@ -1,0 +1,10 @@
+{% extends "site/layout.html" %}
+{% block title %}{{ code }} · {{ brand }}{% endblock %}
+{% block main %}
+<section class="error-page"><div class="wrap">
+  <p class="code">{{ code }}</p>
+  <h1 class="display" style="font-size:36px;margin:14px 0 10px">{% if code == 404 %}This page doesn't exist.{% elif code == 429 %}Slow down a little.{% else %}Something went wrong.{% endif %}</h1>
+  <p class="muted">{{ message if code != 404 else "The link may be old, or the address mistyped." }}</p>
+  <p style="margin-top:24px"><a class="btn btn-ink" href="/">Go to the homepage</a></p>
+</div></section>
+{% endblock %}

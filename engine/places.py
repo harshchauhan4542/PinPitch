@@ -2,18 +2,19 @@
 
 One request returns up to 20 places and a search can page up to 60. Asking for phone,
 website and rating puts each request in the Enterprise tier (1,000 free calls a month),
-so we count every call and stop well before the free allowance runs out.
+so every call is counted and stopped before a cap is passed.
+
+Storage and limits come from a `store` object supplied by the caller (one per workspace):
+    store.cache_get(key) -> dict | None        store.cache_put(key, data)
+    store.before_call()  raises PlacesLimitError when a cap is reached
+    store.after_call()   counts the call
 """
 import hashlib
-import json
 import math
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import requests
-
-from . import db
-from .settings import CACHE_DIR
 
 URL = "https://places.googleapis.com/v1/places:searchText"
 FIELDS = ",".join([
@@ -49,67 +50,60 @@ def _rect_key(rect):
     return "|" + ",".join(f"{v:.4f}" for v in (rect["south"], rect["west"], rect["north"], rect["east"]))
 
 
-def _cache_path(query, region, rect=None):
-    h = hashlib.sha1(f"{region}|{query.strip().lower()}{_rect_key(rect)}".encode()).hexdigest()[:16]
-    p = CACHE_DIR / "places"
-    p.mkdir(exist_ok=True)
-    return p / f"{h}.json"
+def cache_key(query, region, rect=None):
+    return hashlib.sha1(f"{region}|{query.strip().lower()}{_rect_key(rect)}".encode()).hexdigest()[:32]
 
 
-def _load_cache(path):
-    if not path.exists():
+def _now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _load_cache(store, key):
+    data = store.cache_get(key)
+    if not data:
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        fetched = datetime.fromisoformat(data["fetched_at"])
+    except (KeyError, TypeError, ValueError):
         return None
-    age = (datetime.now() - datetime.fromisoformat(data["fetched_at"])).days
-    return data if age <= CACHE_MAX_AGE_DAYS else None
+    if fetched.tzinfo is None:
+        fetched = fetched.replace(tzinfo=timezone.utc)
+    return data if (datetime.now(timezone.utc) - fetched).days <= CACHE_MAX_AGE_DAYS else None
 
 
-def _request(api_key, body, monthly_cap):
-    month = datetime.now().strftime("%Y-%m")
-    if db.usage("places", month) >= monthly_cap:
-        raise PlacesLimitError(
-            f"Monthly Places limit reached ({monthly_cap} calls). It resets on the 1st. "
-            "You can raise it in Settings, but above 1,000 calls Google starts charging."
-        )
+def _request(api_key, body, store):
+    store.before_call()
     headers = {"X-Goog-Api-Key": api_key, "X-Goog-FieldMask": FIELDS, "Content-Type": "application/json"}
     try:
         resp = requests.post(URL, json=body, headers=headers, timeout=30)
     except requests.RequestException as e:
         raise PlacesError(f"Could not reach Google Places: {e}") from e
-    db.bump_usage("places")
+    store.after_call()
     if resp.status_code != 200:
         try:
             msg = resp.json().get("error", {}).get("message", resp.text[:300])
         except ValueError:
             msg = resp.text[:300]
-        hint = ""
-        if resp.status_code == 403:
-            hint = " Check that Places API (New) is enabled, billing is on, and the key is allowed to use Places API."
-        elif resp.status_code == 400 and "API key" in msg:
-            hint = " The Google Places key looks wrong. Paste it again in Settings."
-        raise PlacesError(f"Google Places returned {resp.status_code}: {msg}{hint}")
+        raise PlacesError(f"Google Places returned {resp.status_code}: {msg}")
     return resp.json()
 
 
-def cached_pages(query, region_code="IN", rect=None):
+def cached_pages(store, query, region_code="IN", rect=None):
     """How many pages of this query are already saved, so the caller can budget calls."""
-    cache = _load_cache(_cache_path(query, region_code, rect))
+    cache = _load_cache(store, cache_key(query, region_code, rect))
     if not cache:
         return 0, False
     return len(cache["pages"]), cache["exhausted"]
 
 
-def search(query, api_key, pages=1, region_code="IN", monthly_cap=900, on_call=None, rect=None):
+def search(store, query, api_key, pages=1, region_code="IN", on_call=None, rect=None):
     """Return (places, calls_made, exhausted). Reuses cached pages; only new pages cost calls.
     rect = {"south","west","north","east"} limits results strictly to that box."""
     if not api_key:
-        raise PlacesError("Add your Google Places key in Settings first.")
+        raise PlacesError("Business search isn't configured on the server yet. Please contact support.")
     pages = max(1, min(pages, MAX_PAGES))
-    path = _cache_path(query, region_code, rect)
-    cache = _load_cache(path) or {"query": query, "pages": [], "next": None, "exhausted": False}
+    key = cache_key(query, region_code, rect)
+    cache = _load_cache(store, key) or {"query": query, "pages": [], "next": None, "exhausted": False}
     calls = 0
 
     while len(cache["pages"]) < pages and not cache["exhausted"]:
@@ -122,9 +116,9 @@ def search(query, api_key, pages=1, region_code="IN", monthly_cap=900, on_call=N
         if cache["pages"]:
             body["pageToken"] = cache["next"]
         try:
-            data = _request(api_key, body, monthly_cap)
+            data = _request(api_key, body, store)
         except PlacesError as e:
-            if cache["pages"] and "400" in str(e):
+            if cache["pages"] and "400" in str(e) and not isinstance(e, PlacesLimitError):
                 # Page token expired since it was cached: start this query again from page 1.
                 cache = {"query": query, "pages": [], "next": None, "exhausted": False}
                 calls += 1
@@ -136,9 +130,9 @@ def search(query, api_key, pages=1, region_code="IN", monthly_cap=900, on_call=N
         cache["pages"].append(data.get("places", []))
         cache["next"] = data.get("nextPageToken")
         cache["exhausted"] = not cache["next"]
-        cache["fetched_at"] = datetime.now().isoformat(timespec="seconds")
-        path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
-        if not cache["exhausted"]:
+        cache["fetched_at"] = _now_iso()
+        store.cache_put(key, cache)
+        if not cache["exhausted"] and len(cache["pages"]) < pages:
             time.sleep(1.5)  # page tokens need a moment before they work
 
     places = [p for page in cache["pages"][:pages] for p in page]
@@ -205,15 +199,13 @@ AREA_TYPES = {"locality", "administrative_area_level_2", "administrative_area_le
               "sublocality_level_1", "postal_town", "colloquial_area", "neighborhood"}
 
 
-def area_viewport(text, api_key, region_code="IN", monthly_cap=900):
+def area_viewport(store, text, api_key, region_code="IN"):
     """Google's boundary box for a city or area name ("Kolkata"), or None if it isn't an area.
     Uses one cheap lookup (viewport only), cached so repeat searches are free."""
-    path = _cache_path("viewport:" + text, region_code)
-    cache = _load_cache(path)
+    key = cache_key("viewport:" + text, region_code)
+    cache = _load_cache(store, key)
     if cache is None:
-        month = datetime.now().strftime("%Y-%m")
-        if db.usage("places", month) >= monthly_cap:
-            raise PlacesLimitError(f"Monthly Places limit reached ({monthly_cap} calls).")
+        store.before_call()
         headers = {"X-Goog-Api-Key": api_key, "X-Goog-FieldMask": "places.viewport,places.types,places.displayName",
                    "Content-Type": "application/json"}
         try:
@@ -221,12 +213,12 @@ def area_viewport(text, api_key, region_code="IN", monthly_cap=900):
                                  headers=headers, timeout=20)
         except requests.RequestException:
             return None
-        db.bump_usage("places")
+        store.after_call()
         if resp.status_code != 200:
             return None
         found = (resp.json().get("places") or [None])[0]
-        cache = {"place": found, "fetched_at": datetime.now().isoformat(timespec="seconds")}
-        path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+        cache = {"place": found, "fetched_at": _now_iso()}
+        store.cache_put(key, cache)
     place = cache.get("place")
     if not place or not AREA_TYPES & set(place.get("types", [])) or not place.get("viewport"):
         return None

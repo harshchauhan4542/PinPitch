@@ -10,16 +10,69 @@ site_type is one of:
 "issues" are plain-English facts a shop owner understands; they can go into messages.
 "tech_notes" are for you only (platform, old code) to help you plan the pitch.
 """
+import ipaddress
 import re
+import socket
 import time
 import warnings
 from datetime import datetime
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
 
 warnings.filterwarnings("ignore", message="Unverified HTTPS request")
+
+MAX_BYTES = 3_000_000
+MAX_REDIRECTS = 5
+BLOCKED_HOSTS = {"localhost", "metadata", "metadata.google.internal", "metadata.goog"}
+
+
+class UnsafeURL(requests.RequestException):
+    """The website points somewhere a server must never fetch (private network, cloud metadata)."""
+
+
+def _check_host(url):
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise UnsafeURL("unsupported address")
+    host = parts.hostname.lower().rstrip(".")
+    if host in BLOCKED_HOSTS or host.endswith((".internal", ".local", ".localhost")):
+        raise UnsafeURL("private address")
+    try:
+        infos = socket.getaddrinfo(host, parts.port or (443 if parts.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except socket.gaierror as e:
+        raise requests.ConnectionError(f"could not resolve {host}") from e
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+                or ip.is_unspecified or not ip.is_global):
+            raise UnsafeURL("private address")
+
+
+def safe_get(url, verify=True, timeout=12):
+    """GET that refuses private-network targets at every redirect hop and stops reading after MAX_BYTES."""
+    session = requests.Session()
+    for _ in range(MAX_REDIRECTS + 1):
+        _check_host(url)
+        resp = session.get(url, headers=HEADERS, timeout=timeout, allow_redirects=False, verify=verify, stream=True)
+        if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
+            location = resp.headers.get("Location")
+            resp.close()
+            if not location:
+                break
+            url = urljoin(url, location)
+            continue
+        body = bytearray()
+        for chunk in resp.iter_content(65536):
+            body.extend(chunk)
+            if len(body) >= MAX_BYTES:
+                break
+        resp.close()
+        resp._content = bytes(body)
+        resp._content_consumed = True
+        return resp
+    raise requests.TooManyRedirects("too many redirects")
 
 HEADERS = {
     "User-Agent": (
@@ -116,14 +169,17 @@ def audit(url):
 
     ssl_problem = False
     started = time.time()
+    blocked = False
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=12, allow_redirects=True)
+        resp = safe_get(url)
+    except UnsafeURL:
+        resp, blocked = None, True
     except requests.exceptions.SSLError:
         ssl_problem = True
         # The broken certificate is itself the finding. We re-read the public page only to
         # finish the audit; nothing is sent, so skipping verification here is safe.
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=12, allow_redirects=True, verify=False)
+            resp = safe_get(url, verify=False)
         except requests.RequestException:
             resp = None
     except requests.RequestException:
@@ -134,7 +190,10 @@ def audit(url):
         result["site_type"] = "broken"
         code = f" (error {resp.status_code})" if resp is not None else ""
         result["issues"].append("website does not load")
-        result["tech_notes"].append(f"Request failed{code}. Some sites block scripts: open it yourself before mentioning this.")
+        if blocked:
+            result["tech_notes"].append("The website link points to a private address, so it wasn't opened. Check it yourself.")
+        else:
+            result["tech_notes"].append(f"Request failed{code}. Some sites block scripts: open it yourself before mentioning this.")
         result["needs_check"] = True
         return result
 

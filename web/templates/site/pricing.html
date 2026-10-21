@@ -1,0 +1,46 @@
+{% extends "site/layout.html" %}
+{% block title %}Pricing · {{ brand }}{% endblock %}
+{% block description %}Simple plans in Indian rupees. Start free with 30 new leads a month, upgrade when it's bringing you clients.{% endblock %}
+{% block main %}
+<section class="page-head">
+  <div class="wrap center">
+    <p class="eyebrow">Pricing</p>
+    <h1 class="display">Pay for leads, not for seats you don't use.</h1>
+    <p class="lead-text" style="max-width:40em;margin:0 auto">Every plan includes website checks, AI-written messages, one-tap WhatsApp sending, follow-ups and Excel export. Paid plans add more leads, more languages and team seats.</p>
+  </div>
+</section>
+<section class="section" style="padding-top:8px">
+  <div class="wrap">
+    {% include "site/_pricing.html" %}
+  </div>
+</section>
+<section class="section section-alt" id="compare">
+  <div class="wrap">
+    <div class="section-head"><h2 class="display section-title">Compare plans</h2></div>
+    <div class="compare-wrap">
+      <table class="compare">
+        <thead><tr><th scope="col"><span class="sr-only">Feature</span></th>{% for p in plans %}<th scope="col">{{ p.name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          <tr><td>Price per month</td>{% for p in plans %}<td>{{ p.price_monthly|inr }}</td>{% endfor %}</tr>
+          <tr><td>Price per year</td>{% for p in plans %}<td>{{ p.price_yearly|inr if p.price_yearly else "₹0" }}</td>{% endfor %}</tr>
+          {% for label, values in comparison %}
+          <tr><td>{{ label }}</td>
+            {% for v in values %}<td>{% if v is sameas true %}<span class="yes" aria-label="Included">&#10003;</span>{% elif v is sameas false %}<span class="no" aria-label="Not included">&mdash;</span>{% else %}{{ v }}{% endif %}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<section class="section">
+  <div class="wrap faq-grid">
+    <div class="section-head"><h2 class="display section-title">Billing questions</h2></div>
+    <div class="faq">
+      {% for q, a in faq %}<details class="qa"><summary>{{ q }}</summary><p>{{ a }}</p></details>{% endfor %}
+      <details class="qa"><summary>What happens when I run out of leads?</summary><p>Searches pause until your leads reset on the 1st of the month. Everything you've already found stays usable: you can keep sending, following up and exporting. Upgrade any time to continue straight away.</p></details>
+      <details class="qa"><summary>Can I change plans later?</summary><p>Yes. Upgrades apply immediately. Downgrades take effect at the end of your current billing period, so you never lose what you paid for.</p></details>
+    </div>
+  </div>
+</section>
+{% endblock %}

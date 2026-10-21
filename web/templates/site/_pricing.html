@@ -1,0 +1,33 @@
+<div class="billing-toggle" role="group" aria-label="Billing period">
+  <button type="button" class="toggle-opt" data-interval="monthly" aria-pressed="true">Monthly</button>
+  <button type="button" class="toggle-opt" data-interval="yearly" aria-pressed="false">Yearly <span class="save">2 months free</span></button>
+</div>
+<div class="plans">
+  {% for p in plans %}
+  <article class="plan{% if p.id == 'pro' %} plan-featured{% endif %}" data-plan="{{ p.id }}">
+    {% if p.id == 'pro' %}<p class="plan-flag">Best for full-time freelancers</p>{% endif %}
+    <h3 class="plan-name">{{ p.name }}</h3>
+    <p class="plan-tag">{{ p.tagline }}</p>
+    <p class="plan-price">
+      {% if p.price_monthly == 0 %}
+        <span class="amount">₹0</span><span class="per">forever</span>
+      {% else %}
+        <span class="amount" data-monthly="{{ p.price_monthly|inr }}" data-yearly="{{ (p.price_yearly / 12)|inr }}">{{ p.price_monthly|inr }}</span><span class="per">/ month</span>
+      {% endif %}
+    </p>
+    <p class="plan-billed" {% if p.price_monthly == 0 %}aria-hidden="true"{% endif %}
+       data-monthly="{% if p.price_monthly %}Billed monthly. Cancel any time.{% else %}No card needed.{% endif %}"
+       data-yearly="{% if p.price_monthly %}Billed {{ p.price_yearly|inr }} once a year.{% else %}No card needed.{% endif %}">
+      {% if p.price_monthly %}Billed monthly. Cancel any time.{% else %}No card needed.{% endif %}</p>
+    {% set dest = ('/app#billing?plan=' ~ p.id ~ '&interval=monthly') if user else ('/signup?plan=' ~ p.id ~ '&interval=monthly') %}
+    <a class="btn btn-block {% if p.id == 'pro' %}btn-accent{% elif p.id == 'free' %}btn-line{% else %}btn-ink{% endif %}"
+       href="{{ '/app' if (user and p.id == 'free') else ('/signup' if p.id == 'free' else dest) }}"
+       {% if p.id != 'free' %}data-plan-link="{{ p.id }}" data-base="{{ '/app#billing' if user else '/signup' }}"{% endif %}>
+      {% if p.id == 'free' %}Start free{% else %}Choose {{ p.name }}{% endif %}</a>
+    <ul class="plan-list">
+      {% for h in p.highlights %}<li>{{ h }}</li>{% endfor %}
+    </ul>
+  </article>
+  {% endfor %}
+</div>
+<p class="plans-note">Prices in Indian rupees, plus GST where applicable. A lead is a new business saved with its website check and message. Repeat searches and duplicates are free.</p>
