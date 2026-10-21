@@ -34,8 +34,8 @@ def recover():
     return jsonify({"restarted": jobs.recover_stale()})
 
 
-@bp.get("/healthz")
-def healthz():
+@bp.get("/health")
+def health():
     try:
         db.execute(text("SELECT 1"))
     except Exception:

@@ -60,7 +60,7 @@ def test_admin_is_hidden_from_customers(client, make_client):
 
 
 @pytest.mark.parametrize("path", ["/", "/pricing", "/terms", "/privacy", "/refunds", "/acceptable-use", "/contact",
-                                  "/login", "/signup", "/forgot", "/robots.txt", "/sitemap.xml", "/healthz"])
+                                  "/login", "/signup", "/forgot", "/robots.txt", "/sitemap.xml", "/health"])
 def test_public_pages_render(client, path):
     r = client.get(path)
     assert r.status_code == 200, path

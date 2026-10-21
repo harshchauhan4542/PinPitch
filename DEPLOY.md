@@ -116,7 +116,7 @@ Alternative: put **Firebase Hosting** in front, with a rewrite of `**` to the Cl
 the domain in Firebase.
 
 ### 6. Check it
-- `https://yourdomain.com/healthz` returns `{"ok": true}`.
+- `https://yourdomain.com/health` returns `{"ok": true}`.
 - Sign up with an address in `ADMIN_EMAILS`, confirm your email, then open `/admin`.
 - Run a search for **2 or 3** businesses and watch it complete.
 
