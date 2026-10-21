@@ -112,3 +112,65 @@ def test_welcome_answers_are_saved_and_used_in_messages(client):
     assert "Websites for clinics" in prompt and "Ready in 5 days, from Rs 4,999" in prompt
     text, source, _ = drafter.draft_message({"name": "Smile Dental", "site_type": "none", "issues": []}, ctx.settings)
     assert "https://riya.design" in text and "Ready in 5 days" in text  # template fallback includes both
+
+
+def test_portfolio_link_change_updates_unsent_messages_only(client, mock_google):
+    client.signup("a@example.com")
+    jobs.run(_create(client))
+    leads = client.json("GET", "/api/leads").json["leads"]
+    sent = leads[0]
+    client.json("POST", f"/api/leads/{sent['id']}/mark", {"action": "sent"})
+
+    def messages():
+        return {l["id"]: l["message"] for l in client.json("GET", "/api/leads").json["leads"]}
+
+    r = client.json("POST", "/api/settings", {"portfolio_link": "riya.design"})
+    assert r.json["messages_updated"] == len(leads) - 1
+    m = messages()
+    assert "https://riya.design" not in m[sent["id"]]
+    assert all(m[l["id"]].endswith("https://riya.design") for l in leads[1:])
+
+    client.json("POST", "/api/settings", {"portfolio_link": "new.design"})
+    m = messages()
+    assert all("riya.design" not in m[l["id"]] and m[l["id"]].count("https://new.design") == 1 for l in leads[1:])
+
+    assert client.json("POST", "/api/settings", {"language": "English"}).json["messages_updated"] == 0
+    client.json("POST", "/api/settings", {"portfolio_link": ""})
+    assert all("new.design" not in text for text in messages().values())
+
+
+def test_full_name_and_work_answers_reach_the_message(client):
+    from engine import drafter
+    client.signup("a@example.com", name="Harsh Vardhan")
+    lead = {"name": "Mehta Dental", "site_type": "none", "issues": []}
+    ws = db.query(Workspace).one()
+    prompt = drafter.build_prompt(lead, wsmod.context(db, ws).settings)
+    assert "Harsh Vardhan" in prompt and "sender's work" not in prompt  # unanswered questions add nothing
+
+    s = client.json("POST", "/api/settings", {"past_work": "2 dental clinics in Rohtak", "price_from": "Rs 4,999",
+                                              "delivery_time": "5 days", "proof": ""}).json["settings"]
+    assert s["past_work"] == "2 dental clinics in Rohtak"
+    ws = db.query(Workspace).one()
+    settings = wsmod.context(db, ws).settings
+    prompt = drafter.build_prompt(lead, settings)
+    assert "Websites already made for: 2 dental clinics in Rohtak" in prompt and "Prices start from: Rs 4,999" in prompt
+    assert "real result" not in prompt
+    text = drafter.template_message(lead, settings)
+    assert "I'm Harsh Vardhan" in text and "I've made websites for 2 dental clinics in Rohtak." in text
+    assert "Websites start from Rs 4,999, ready in 5 days." in text
+
+
+def test_message_shapes_vary_and_fit_the_business():
+    from engine import drafter
+    settings = {"my_name": "Riya", "my_services": "websites", "_scope": "shape-test"}
+    no_site = {"name": "Smile Dental", "site_type": "none", "issues": []}
+    shapes = []
+    for _ in range(30):
+        prompt, shape = drafter._build(no_site, settings)
+        assert shape not in ("heads_up", "proof", "local", "reviews")  # nothing in the facts supports them
+        assert shape not in shapes[-3:]  # never repeats one of the last three
+        drafter._remember(f"message {len(shapes)}", shape, "shape-test")
+        shapes.append(shape)
+    assert "message 29" in drafter.build_prompt(no_site, settings)  # recent messages are shown to avoid copying them
+    settings["past_work"] = "2 clinics"
+    assert any(drafter._build(no_site, settings)[1] == "proof" for _ in range(200))

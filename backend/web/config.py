@@ -4,8 +4,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+ROOT = Path(__file__).resolve().parent.parent  # backend/
+PROJECT_ROOT = ROOT.parent  # holds .env, data/, exports/ and frontend/
+FRONTEND = PROJECT_ROOT / "frontend"
+load_dotenv(PROJECT_ROOT / ".env")
 
 
 def _str(name, default=""):
@@ -39,7 +41,7 @@ class Config:
     BRAND = _str("BRAND_NAME", "Pinpitch")
     APP_URL = _str("APP_URL", "http://127.0.0.1:5050").rstrip("/")
     SECRET_KEY = _str("SECRET_KEY")
-    DATABASE_URL = _str("DATABASE_URL", f"sqlite:///{(ROOT / 'data' / 'saas.db').as_posix()}")
+    DATABASE_URL = _str("DATABASE_URL", f"sqlite:///{(PROJECT_ROOT / 'data' / 'saas.db').as_posix()}")
     TIMEZONE = _str("APP_TIMEZONE", "Asia/Kolkata")
 
     # Platform API keys: the platform pays for Google and Gemini usage.
@@ -54,6 +56,8 @@ class Config:
     # Hard safety cap on Google Places calls across ALL customers per month.
     # Google's Enterprise free tier is 1,000 calls a month; above it every call is billed.
     PLATFORM_MONTHLY_PLACES_CAP = _int("PLATFORM_MONTHLY_PLACES_CAP", 900)
+    # Days a Google result is reused for every customer. Google allows at most 30 for coordinates.
+    PLACES_CACHE_DAYS = max(1, min(30, _int("PLACES_CACHE_DAYS", 30)))
 
     # Background jobs: thread (local dev), cloudtasks (Cloud Run), worker (separate `python manage.py worker`)
     JOB_MODE = _str("JOB_MODE", "thread")

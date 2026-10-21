@@ -64,7 +64,7 @@ def search(email, query, count, areas):
         print("  " + line["msg"])
     leads = repo.list_leads(search_id=sid)
     if leads:
-        out = ROOT / "exports" / f"search-{sid}.xlsx"
+        out = ROOT.parent / "exports" / f"search-{sid}.xlsx"
         out.parent.mkdir(exist_ok=True)
         out.write_bytes(export.export(leads, wsmod.load(ws).get("link_style", "web")))
         print(f"\n  {len(leads)} leads saved. Google calls used: {s['places_calls']}. Excel file: {out}")

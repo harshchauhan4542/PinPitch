@@ -224,8 +224,21 @@
             <div class="field span2"><label for="s-message_notes">What every message should include <span class="opt">(optional)</span></label><textarea id="s-message_notes" name="message_notes" maxlength="500" rows="3" placeholder="A free homepage mock-up before they pay anything. Websites ready in 5 days."></textarea><p class="field-help">Offers, prices, delivery time: anything true you want owners to know.</p></div>
             <div class="field span2"><label for="s-offer">Your free offer</label><input id="s-offer" name="offer" maxlength="300"><p class="field-help">Read as "I can make you …".</p></div>
             <div class="field"><label for="s-my_city">Your city</label><input id="s-my_city" name="my_city" maxlength="120"><p class="field-help">Messages to businesses in your city say you're local.</p></div>
-            <div class="field"><label for="s-portfolio_link">Portfolio link</label><input id="s-portfolio_link" name="portfolio_link" placeholder="https://" maxlength="300"></div>
+            <div class="field"><label for="s-portfolio_link">Portfolio link</label><input id="s-portfolio_link" name="portfolio_link" inputmode="url" placeholder="https://yourportfolio.com" maxlength="300"><p class="field-help">Added at the end of every message, including ones you haven't sent yet.</p></div>
             <div class="field"><label for="s-language">Message language</label><select id="s-language" name="language"></select><p class="field-help" id="lang-help"></p></div>
+          </div>
+        </section>
+        <section class="card set-group" id="your-work">
+          <h2>Your work</h2>
+          <p class="set-help">All optional. Each message picks the one or two answers that matter most to that business, so the more you fill in, the less generic it sounds. Only write what's true.</p>
+          <div class="field-grid">
+            <div class="field span2"><label for="s-past_work">Websites you've made</label><input id="s-past_work" name="past_work" maxlength="300" placeholder="2 gyms and a dental clinic in Rohtak"><p class="field-help">Messages to similar businesses mention this first.</p></div>
+            <div class="field span2"><label for="s-proof">A real result for a client</label><input id="s-proof" name="proof" maxlength="300" placeholder="A salon got 30 bookings through its new site in the first month"></div>
+            <div class="field"><label for="s-price_from">Starting price</label><input id="s-price_from" name="price_from" maxlength="80" placeholder="₹4,999"></div>
+            <div class="field"><label for="s-delivery_time">How fast you deliver</label><input id="s-delivery_time" name="delivery_time" maxlength="80" placeholder="5 days"></div>
+            <div class="field"><label for="s-experience">How long you've made websites</label><input id="s-experience" name="experience" maxlength="120" placeholder="3 years"></div>
+            <div class="field span2"><label for="s-included">What's included</label><input id="s-included" name="included" maxlength="300" placeholder="Domain and hosting for a year, WhatsApp button, Google Maps location"></div>
+            <div class="field span2"><label for="s-difference">What makes you different</label><input id="s-difference" name="difference" maxlength="300" placeholder="I meet owners in person and make small changes free for a month"></div>
           </div>
         </section>
         <section class="card set-group">

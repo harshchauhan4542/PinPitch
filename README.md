@@ -22,7 +22,7 @@ message each owner on WhatsApp in one tap. Built for freelance web designers in 
 | Languages | English | English, Hindi, Hinglish |
 | Google mobile speed score | – | ✓ |
 
-All limits live in `web/plans.py`. Until Razorpay is set up, Solo shows "Coming soon" and you can give it to
+All limits live in `backend/web/plans.py`. Until Razorpay is set up, Solo shows "Coming soon" and you can give it to
 users for free from `/admin`.
 
 ## Accounts
@@ -35,34 +35,44 @@ users for free from `/admin`.
 
 ## Project layout
 ```
-engine/            Business logic: Google Places search, website audit, message writing, scoring, Excel export
-web/               Flask app
-  views/           site (public pages), auth, api (dashboard JSON), account, admin, internal (jobs, health)
-  templates/       site/, auth/, app/ (dashboard shell), admin/
-  static/          CSS, JS, logo, Leaflet map library
-  models.py        Database tables          repo.py      Workspace-scoped queries (data isolation)
-  plans.py         Plans and limits         billing.py   Razorpay subscriptions and webhooks
-  jobs.py          Background searches      security.py  Sessions, CSRF, rate limits, headers
-  config.py        Settings from environment variables
-migrations/        Database schema changes (Alembic)
-tests/             Automated tests (Google is mocked; no real API calls)
-deploy/            deploy.ps1 (Cloud Run), cloudflare-worker.js (free workers.dev address)
-manage.py          Admin commands     run.py   Local server     wsgi.py   Production server entry
+frontend/                What the browser gets
+  templates/             site/ (public pages), auth/, app/ (dashboard shell), admin/, email/
+  static/                CSS, JS, logo, Leaflet map library
+backend/                 Python (Flask + SQLAlchemy + Postgres)
+  web/                   The web app
+    views/               Routes: site, auth, google_auth, api (dashboard JSON), account, admin, internal (jobs, health)
+    models.py            Database tables           repo.py      Workspace-scoped queries (data isolation)
+    plans.py             Plans and limits          billing.py   Razorpay subscriptions and webhooks
+    jobs.py              Background searches       security.py  Sessions, CSRF, rate limits, headers
+    config.py            Settings from environment variables
+  engine/                Business logic: Google Places search, website audit, message writing, scoring, Excel export
+  migrations/            Database schema changes (Alembic)
+  tests/                 Automated tests (Google is mocked; no real API calls)
+  manage.py  run.py  wsgi.py
+deploy/                  deploy.ps1 (Cloud Run), cloudflare-worker.js (free workers.dev address)
+Dockerfile               Builds backend/ + frontend/ into one container
 ```
+`.env`, `data/` (local SQLite) and `exports/` stay at the project root.
+
+## Data model
+Every customer table has `workspace_id` and is only read through `backend/web/repo.py`, so no user can see
+another's data. The one shared table is `cached_queries`: raw Google results for a query, reused by every
+customer for `PLACES_CACHE_DAYS` (default 30), so "gyms in Bhiwani" costs one Google call however many
+people search it. Leads, statuses and search history are copied into each workspace, never shared.
 
 ## Run locally (Windows PowerShell)
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt
-copy .env.example .env          # add GOOGLE_PLACES_KEY and GEMINI_KEY
-.venv\Scripts\python run.py     # http://127.0.0.1:5050
+.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
+copy .env.example .env                   # add GOOGLE_PLACES_KEY and GEMINI_KEY
+.venv\Scripts\python backend\run.py      # http://127.0.0.1:5050
 ```
 Locally, emails aren't sent: the confirmation link is printed in the terminal.
 
 ## Common commands
 ```powershell
-.venv\Scripts\python -m pytest tests -q                              # run the tests
-.venv\Scripts\python manage.py set-plan someone@example.com solo     # give a user Solo for free
+.venv\Scripts\python -m pytest backend\tests -q                                        # run the tests
+.venv\Scripts\python backend\manage.py set-plan someone@example.com solo     # give a user Solo for free
 powershell -ExecutionPolicy Bypass -File deploy\deploy.ps1          # deploy the current code to Cloud Run
 ```
 

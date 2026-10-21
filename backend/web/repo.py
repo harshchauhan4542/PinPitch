@@ -11,12 +11,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 
+from engine.drafter import relink
 from engine.places import PlacesLimitError
 
 from . import plans
 from .config import Config
 from .database import utcnow
-from .models import DoNotContact, Lead, LeadEvent, PlacesCache, PlatformUsage, Search, Usage
+from .models import DoNotContact, Lead, CachedQuery, LeadEvent, PlatformUsage, Search, Usage
 
 TZ = ZoneInfo(Config.TIMEZONE)
 STATUSES = ("new", "sent", "followed_up", "replied", "won", "no", "skipped")
@@ -111,16 +112,16 @@ class WorkspaceRepo:
     # ---------- Places store protocol ----------
 
     def cache_get(self, key):
-        row = self.s.get(PlacesCache, (self.wid, key))
-        return row.data if row else None
+        row = self.s.get(CachedQuery, key)
+        fresh = row and row.fetched_at >= utcnow() - timedelta(days=Config.PLACES_CACHE_DAYS)
+        return row.data if fresh else None
 
     def cache_put(self, key, data):
-        row = self.s.get(PlacesCache, (self.wid, key))
-        if row:
-            row.data = dict(data)
-            row.fetched_at = utcnow()
-        else:
-            self.s.add(PlacesCache(workspace_id=self.wid, key=key, data=dict(data)))
+        # Upsert: two customers can finish the same query at the same moment.
+        ins = pg_insert if self.s.get_bind().dialect.name == "postgresql" else sqlite_insert
+        stmt = ins(CachedQuery).values(key=key, data=dict(data), fetched_at=utcnow())
+        self.s.execute(stmt.on_conflict_do_update(index_elements=["key"], set_={
+            "data": stmt.excluded.data, "fetched_at": stmt.excluded.fetched_at}))
         self.s.commit()
 
     def before_call(self):
@@ -214,6 +215,15 @@ class WorkspaceRepo:
                 .order_by(func.coalesce(Lead.likely_mobile, 1).desc(), Lead.priority.desc(), Lead.reviews.desc())
                 .limit(limit))
         return [_row(r) for r in self.s.scalars(stmt)]
+
+    def relink_unsent(self, old_link, new_link):
+        """Put the new portfolio link into every drafted message that hasn't been sent yet."""
+        leads = self.s.scalars(select(Lead).where(Lead.workspace_id == self.wid, Lead.status == "new",
+                                                  Lead.message != "")).all()
+        for lead in leads:
+            lead.message = relink(lead.message, old_link, new_link)
+        self.s.commit()
+        return len(leads)
 
     def followups_due(self, after_days):
         cutoff = utcnow() - timedelta(days=after_days)

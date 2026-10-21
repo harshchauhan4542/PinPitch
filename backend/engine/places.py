@@ -32,7 +32,7 @@ FIELDS = ",".join([
     "places.location",
     "nextPageToken",
 ])
-CACHE_MAX_AGE_DAYS = 30
+CACHE_MAX_AGE_DAYS = 30  # Google's limit for caching coordinates; the store may expire results sooner
 MAX_PAGES = 3  # Google stops at 60 results per query
 
 

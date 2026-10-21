@@ -132,11 +132,15 @@ def get_settings():
 @workspace_required
 def post_settings():
     ws, _ = current_workspace()
+    old_link = wsmod.load(ws)["portfolio_link"]
     try:
         saved = wsmod.save(db, ws, request.get_json(silent=True) or {})
     except wsmod.SettingsError as e:
         return fail(str(e))
-    return jsonify({"settings": saved})
+    updated = 0
+    if saved["portfolio_link"] != old_link:
+        updated = WorkspaceRepo(db, ws).relink_unsent(old_link, saved["portfolio_link"])
+    return jsonify({"settings": saved, "messages_updated": updated})
 
 
 @bp.post("/onboarding/done")

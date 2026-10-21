@@ -233,11 +233,12 @@ class PlatformUsage(Base):
     count: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class PlacesCache(Base):
-    """Google results cached per workspace for 30 days (never shared between customers)."""
-    __tablename__ = "places_cache"
-    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
-    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+class CachedQuery(Base):
+    """Google results for one query, shared by every customer: if two people search "gyms in Bhiwani",
+    Google is called once. Holds only public Google listing data, never anything a customer wrote.
+    Leads, statuses and search history stay per workspace."""
+    __tablename__ = "cached_queries"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)  # engine.places.cache_key(query, region, box)
     data: Mapped[dict] = mapped_column(JSON)
     fetched_at = mapped_column(UTCDateTime, default=utcnow)
 

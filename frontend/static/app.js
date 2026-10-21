@@ -1153,6 +1153,7 @@
   // ---------- message settings ----------
 
   const SETTING_FIELDS = ["my_name", "my_business", "my_services", "message_notes", "offer", "my_city", "portfolio_link", "language",
+    "past_work", "proof", "price_from", "delivery_time", "experience", "included", "difference",
     "daily_send_target", "followup_after_days", "link_style", "country_code", "region_code", "skip_ok_sites"];
 
   async function loadSettings() {
@@ -1180,8 +1181,10 @@
     }
     body.business_hours = [parseInt($("#s-hours-start").value || "10", 10), parseInt($("#s-hours-end").value || "19", 10)];
     try {
-      state.settings = (await api("/api/settings", { method: "POST", body })).settings;
-      toast("Settings saved.");
+      const res = await api("/api/settings", { method: "POST", body });
+      state.settings = res.settings;
+      const n = res.messages_updated;
+      toast(n ? `Settings saved. Portfolio link updated in ${n} unsent message${n === 1 ? "" : "s"}.` : "Settings saved.");
       refreshStatus();
     } catch (err) { fail(err); }
   }
@@ -1329,6 +1332,7 @@
         <section class="card set-group" style="padding-bottom:20px"><h2>Profile</h2>
           <form class="inline-form" id="acct-form" style="margin-top:0"><label class="sr-only" for="acct-name-in">Your name</label>
             <input class="input" id="acct-name-in" value="${esc(u.name)}" maxlength="120" placeholder="Your name"><button class="btn btn-line" type="submit">Save name</button></form>
+          <p class="field-help" style="margin-top:12px">The name and details used in your messages are in <a href="#settings">Message settings</a>. Answer the optional "Your work" questions there to make every message more specific.</p>
           <p class="field-help" style="margin-top:12px">Email: ${esc(u.email)} ${u.verified ? `<span class="pill pill-ok">Confirmed</span>` : `<span class="pill pill-warn">Not confirmed</span> <button class="btn-text" type="button" id="acct-resend">Resend link</button>`}</p>
         </section>
         ${u.google ? `<section class="card set-group" style="padding-bottom:20px"><h2>Google sign-in</h2>

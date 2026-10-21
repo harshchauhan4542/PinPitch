@@ -6,15 +6,14 @@ import sys
 import time
 import uuid
 from datetime import timedelta
-from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .config import ROOT, Config
+from .config import FRONTEND, PROJECT_ROOT, Config
 
-VERSION = "2.0.0"
+VERSION = "1.0.0"
 
 
 class JsonFormatter(logging.Formatter):
@@ -47,7 +46,7 @@ def _secret_key():
     if Config.SECRET_KEY:
         return Config.SECRET_KEY
     # Development only: keep sessions across restarts with a key stored on disk.
-    path = ROOT / "data" / "dev_secret_key"
+    path = PROJECT_ROOT / "data" / "dev_secret_key"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         path.write_text(secrets.token_hex(32), encoding="utf-8")
@@ -57,8 +56,7 @@ def _secret_key():
 def create_app(testing=False):
     Config.validate()
     setup_logging()
-    base = Path(__file__).resolve().parent
-    app = Flask(__name__, static_folder=str(base / "static"), template_folder=str(base / "templates"))
+    app = Flask(__name__, static_folder=str(FRONTEND / "static"), template_folder=str(FRONTEND / "templates"))
     app.secret_key = _secret_key()
     app.config.update(
         TESTING=testing,

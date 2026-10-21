@@ -34,10 +34,6 @@ def short_name(name):
     return first
 
 
-def first_name(full):
-    return (full or "").strip().split(" ")[0]
-
-
 def _clean(text):
     text = text.strip().strip('"').strip("“”").strip()
     text = text.replace("**", "").replace("__", "")
@@ -52,6 +48,13 @@ def _clean(text):
 def _signature(settings):
     link = settings.get("portfolio_link", "").strip()
     return "\n\n" + random.choice(LINK_LINES).format(link=link) if link else ""
+
+
+def relink(message, old_link, new_link):
+    """Swap the portfolio line of an already-written message for the new link (or drop it)."""
+    if old_link:
+        message = "\n".join(line for line in message.split("\n") if old_link not in line)
+    return message.rstrip() + _signature({"portfolio_link": new_link})
 
 
 # ---------- Gemini ----------
@@ -185,73 +188,89 @@ LANG_RULES = {
     ),
 }
 
-SYSTEM = """You write the first WhatsApp message from a local freelance web designer to a small business owner.
-Goal: a polite, genuine message that a busy owner actually wants to reply to. It must read like one real person
-wrote it for this one business. If it sounds like marketing, a template or AI, it fails.
+SYSTEM = """You write one WhatsApp message from a freelance web designer to a local business owner they have never met.
+It must read like the designer typed it on their phone in a minute, for this one business. Owners ignore anything
+that smells like a template, marketing or AI, so that is the only way this can fail.
 
-Always:
-- Be respectful and warm. Use "ji", "sir" or "ma'am" only where it sounds natural, not in every line.
-- Say who the sender is (first name, makes websites) somewhere in the message.
-- Mention exactly ONE concrete thing about THIS business from the facts. If a website problem is given as the
-  main fact, mention it plainly and kindly, as something the sender noticed while looking the business up on Google
-  (for example "your website link on Google isn't opening"). Never say the sender analysed, audited, scanned,
-  checked, reviewed or tested their website, and never mention a report, tool or score.
-- Think about what customers of this kind of business want before they visit (menu and timings, photos of past
-  work, prices or packages, booking an appointment, class schedule, available properties, directions) and mention
-  ONE benefit that truly fits this business type.
-- Include the sender's free offer.
-- End with ONE easy, low-effort question they can answer with a word, then the polite closing you're given.
-  Never use the phrase "won't bother you".
+What a real person's message is like:
+- Short: usually 2 to 4 sentences, under 60 words. Not every idea gets its own line. Often it is one small paragraph.
+- Polite but relaxed: contractions (I'm, I've, it's, don't), everyday words, a sentence fragment is fine
+  ("Harsh here, I make websites for clinics in Bhiwani."). It is not perfect textbook writing.
+- One specific thing about this business, one specific thing about the sender. Not a full pitch.
+- One easy question. Sometimes the question is the whole point.
+- It doesn't explain what websites do in general and doesn't justify itself.
 
-Sound human:
-- Plain words, natural rhythm, contractions are fine. At most one exclamation mark.
-- Never use: "I came across", "I hope this message finds you well", "I wanted to reach out", "I noticed that",
+Content rules:
+- Mention the sender's name exactly as given.
+- If a website problem is the main fact, say it plainly, as something seen while looking them up on Google
+  ("your website link on Google isn't opening"). Never say the sender analysed, audited, scanned, checked, reviewed
+  or tested their website, and never mention a report, tool or score.
+- Sender's work details, when given: use only the one that fits this business best (two at most). Use them as given.
+- Use ONLY the facts given. Never invent prices, results, numbers, compliments, past clients or details about the
+  business or the sender. Never pretend the sender is a customer.
+- No emojis, hashtags, markdown, asterisks, links (the portfolio link is added separately), placeholders or subject lines.
+- Output only the message text.
+
+These make a message read as AI. Never:
+- Follow the pattern: greeting line, problem, "I am X, a web designer who...", free offer, question, polite sign-off.
+- Open with "Greetings", "Dear", "I hope", or the full listing name ("Mehta Dental and cosmetic skin clinic").
+- Explain benefits in generic terms ("so customers can easily see your services and timings", "attract more customers").
+- Add a polite sign-off line unless the instructions ask for one.
+- Use: "I came across", "I wanted to reach out", "I noticed that", "please feel free", "hope you're doing well",
   "online presence", "digital presence", "elevate", "enhance", "boost", "leverage", "seamless", "game-changer",
   "in today's digital world", "next level", "unlock", "stand out", "I'd love to", "reach a wider audience",
-  "showcase", "take a moment". No dashes of any kind, no semicolons. No flattery, no lists.
-
-Facts:
-- Use ONLY the facts given. Never invent prices, results, numbers, compliments or details about the business.
-- No emojis, hashtags, markdown, asterisks, subject lines or placeholders like [Name].
-- Do not include any link; the portfolio link is added separately.
-- Keep it short: 45 to 75 words, at most 5 lines. Start a new line for each idea, with no blank lines between.
-- Word the customer benefit in a fresh, specific way for this business. Don't reuse stock phrases.
-- Never pretend the sender is a customer or was looking for their service. The sender is a web designer.
-- Output only the message text."""
+  "showcase", "take a moment", "won't bother you", "a web designer who".
+- Use dashes, semicolons, lists or more than one exclamation mark."""
 
 
-# Each message gets a different approach so no two read alike.
-APPROACHES = {
-    "heads_up": "Open with a friendly, helpful heads-up about the website problem, as one person helping another. "
-                "Then offer to fix it.",
-    "customer_view": "Open by describing, in the third person, what happens when someone nearby searches Google for "
-                     "this kind of business (for example 'When someone in [their area] searches for a gym...'). "
-                     "Never say the sender was searching for or needed this service.",
-    "question_first": "Open with a simple, genuine question about how their customers usually find them or contact "
-                      "them. Then connect it to how a website could help.",
-    "offer_first": "Open by greeting them and going straight to the free offer, then give the one reason it would help.",
-    "local": "Open by mentioning that the sender is also from the same city and likes helping local businesses.",
-    "reviews": "Open by sincerely mentioning that people clearly trust them, using their real Google rating and "
-               "review count, then point out the gap.",
-    "short": "Keep the whole message to 2 short lines plus the question. Very direct, still polite.",
+# Each message gets one shape, so messages differ in structure, not just wording.
+# name: (instruction, when it fits)
+SHAPES = {
+    "heads_up": ("Start with a friendly heads-up about the website problem, the way one person tells another "
+                 "(\"Your website link on Google isn't opening, just so you know.\"). Then who you are and that you "
+                 "could fix it. One paragraph, 2 or 3 sentences.",
+                 lambda c: c["problem"]),
+    "quick_intro": ("Line 1: a greeting and who you are in under 10 words (\"Hi, Harsh here, I make websites in "
+                    "Bhiwani.\"). Line 2: the one fact about them, then a short question. Nothing else.",
+                    lambda c: True),
+    "question_first": ("Open with a genuine question about how their customers usually find or contact them. "
+                       "Then one sentence on who you are and what you could do for them.",
+                       lambda c: True),
+    "customer_view": ("One sentence on what someone nearby sees when they look this business up on Google "
+                      "(third person, never the sender). Then who you are and the free offer, asked as a question. "
+                      "One paragraph.",
+                      lambda c: not c["has_site"]),
+    "proof": ("Lead with the sender's past work or result that is closest to this business. Then one sentence "
+              "linking it to them, and ask if they'd want the same. 2 or 3 sentences.",
+              lambda c: c["has_work"]),
+    "offer_first": ("A short greeting, then straight to the free offer in one sentence with the one reason it fits "
+                    "this business. Then a question they can answer with one word. 2 lines.",
+                    lambda c: True),
+    "local": ("Open with the sender being from the same city, neighbourly and brief. Then the fact and a question. "
+              "2 or 3 sentences.",
+              lambda c: c["same_city"]),
+    "reviews": ("Open with their real Google rating and review count, sincerely and in a few words. Then the gap, "
+                "then a question. 3 sentences at most.",
+                lambda c: c["good_reviews"]),
+    "tiny": ("The whole message is 2 short sentences: who you are with the fact about them, then a question. "
+             "Nothing else.",
+             lambda c: True),
 }
 
-GREETINGS = ["Namaste", "Hello", "Hi", "Namaste ji", "Good morning" , "Hello sir", "Greetings"]
-LENGTHS = ["3 short lines", "4 short lines", "3 lines, the middle one a little longer", "2 or 3 lines"]
+GREETINGS = ["Namaste", "Hello", "Hi", "Namaste ji", "Hi there"]  # no "Good morning": messages are often sent later
 QUESTIONS = [
     "ask if you can send the free sample",
     "ask if they'd like to see what it could look like",
     "ask if they already have someone handling their website",
-    "ask if it's okay to share a quick idea here on WhatsApp",
+    "ask if it's okay to share a quick idea here",
     "ask if they'd be open to a 5 minute call this week",
-    "ask whether a website is something they have thought about",
+    "ask whether a website is something they've thought about",
+    "ask who looks after this for them",
 ]
-NO_PRESSURE = [
-    "say it's completely fine if now isn't the right time",
-    "say a simple no is perfectly okay too",
-    "thank them for reading and say there's no pressure",
-    "say that if they're not interested you won't message again",
-    "say they can just ignore this if it's not useful",
+SIGN_OFFS = [
+    "a short line saying a simple no is fine",
+    "a short line saying no rush",
+    "a quick thanks",
 ]
 LINK_LINES = [
     "You can see my work here: {link}",
@@ -260,8 +279,21 @@ LINK_LINES = [
     "Here's my work if you'd like to have a look: {link}",
 ]
 
-_recent_openings = {}  # per workspace: first lines of recent messages, so the next one starts differently
-_openings_lock = threading.Lock()
+# Optional answers about the sender's work (Message settings > Your work): (settings key, label for Gemini)
+WORK = [
+    ("experience", "Experience"),
+    ("past_work", "Websites already made for"),
+    ("proof", "A real result for a past client"),
+    ("price_from", "Prices start from"),
+    ("delivery_time", "Usually ready in"),
+    ("included", "Included in the price"),
+    ("difference", "What makes the sender different"),
+]
+
+# Per workspace: the last few messages and shapes, so the next one looks different.
+# shortcut: kept in memory per process, so it resets on restart; fine because it only steers variety.
+_recent = {}
+_recent_lock = threading.Lock()
 
 
 def _main_fact(lead):
@@ -277,29 +309,27 @@ def _main_fact(lead):
     return issues[0]
 
 
-def _pick_approach(lead, same_city):
-    t = lead.get("site_type")
-    options = []
-    if t in ("broken", "weak") and lead.get("issues"):
-        options += ["heads_up", "heads_up", "customer_view", "question_first"]
-    if t in ("none", "social"):
-        options += ["customer_view", "question_first", "offer_first", "short"]
-    if t == "ok":
-        options += ["question_first", "offer_first", "short"]
-    if same_city:
-        options += ["local"]
-    if (lead.get("reviews") or 0) >= 20 and (lead.get("rating") or 0) >= 4.2:
-        options += ["reviews", "reviews"]
-    return random.choice(options or list(APPROACHES))
+def _pick_shape(lead, settings, same_city, recent_shapes):
+    facts = {
+        "problem": lead.get("site_type") in ("broken", "weak") and bool(lead.get("issues")),
+        "has_site": lead.get("site_type") in ("broken", "weak", "ok"),
+        "has_work": bool((settings.get("past_work") or settings.get("proof") or "").strip()),
+        "same_city": same_city,
+        "good_reviews": (lead.get("reviews") or 0) >= 20 and (lead.get("rating") or 0) >= 4.2,
+    }
+    fits = [name for name, (_, ok) in SHAPES.items() if ok(facts)]
+    fresh = [name for name in fits if name not in recent_shapes[-3:]]
+    return random.choice(fresh or fits)
 
 
-def build_prompt(lead, settings):
+def _build(lead, settings):
+    """Returns (prompt, shape)."""
     name = short_name(lead.get("name"))
     city = (settings.get("my_city") or "").split(",")[0].strip()
     same_city = bool(city) and city.lower() in (lead.get("address") or "").lower()
 
     facts = [
-        f"Business short name: {name}",
+        f"Business name on Google: {name}",
         f"Business type: {lead.get('category') or 'local business'}",
         f"Situation: {SITUATION.get(lead.get('site_type'), SITUATION['weak'])}",
     ]
@@ -313,8 +343,8 @@ def build_prompt(lead, settings):
     if lead.get("address"):
         facts.append(f"Business address: {lead['address']}")
 
-    me = first_name(settings.get("my_name")) or "a web designer"
-    sender = [f"Sender first name: {me}"]
+    me = (settings.get("my_name") or "").strip() or "a web designer"
+    sender = [f"Sender name (write it exactly like this): {me}"]
     if settings.get("my_city"):
         sender.append(f"Sender is based in: {settings['my_city']}" + (" (same city as the business)" if same_city else ""))
     if settings.get("my_business"):
@@ -322,25 +352,31 @@ def build_prompt(lead, settings):
     sender.append(f"Sender offers: {settings.get('my_services')}")
     if settings.get("offer"):
         sender.append(f"Free offer: {settings['offer']}")
+    work = [f"- {label}: {settings[key]}" for key, label in WORK if (settings.get(key) or "").strip()]
+    if work:
+        sender.append("About the sender's work (true, from the sender):\n" + "\n".join(work))
     if settings.get("message_notes"):
         sender.append("The sender wants the message to include (use these true details naturally, briefly, "
                       f"without changing the facts about the business): {settings['message_notes']}")
 
-    approach = _pick_approach(lead, same_city)
+    recent = _recent.get(settings.get("_scope"), {"shapes": [], "texts": []})
+    shape = _pick_shape(lead, settings, same_city, recent["shapes"])
     has_site = lead.get("site_type") in ("broken", "weak", "ok")
     questions = [q for q in QUESTIONS if has_site or "handling their website" not in q]
     language = settings.get("language", "English")
     style = [
-        f"Approach: {APPROACHES[approach]}",
-        f"Length: {random.choice(LENGTHS)}.",
-        f"Closing question: {random.choice(questions)}.",
-        f"Polite closing: {random.choice(NO_PRESSURE)}, in your own words.",
+        f"Shape: {SHAPES[shape][0]}",
+        f"Must say the sender's name: {me}.",
+        f"Exactly one question: {random.choice(questions)}, in your own words.",
+        f"Ending: {random.choice(SIGN_OFFS)}." if random.random() < 0.3 else "Ending: stop at the question. No sign-off.",
     ]
     if language == "English":
-        style.insert(0, f"Greeting word to use: {random.choice(GREETINGS)}")
-    recent = _recent_openings.get(settings.get("_scope"), [])
-    if recent:
-        style.append("Do NOT start like any of these recent messages: " + " | ".join(recent[-4:]))
+        greet = random.choice(GREETINGS + [""])
+        style.append(f"Greeting, if the shape has one: \"{greet}\", with the business name the way its owner would "
+                     "say it." if greet else "No greeting word. Start straight in.")
+    if recent["texts"]:
+        style.append("This sender's last messages are below. This one must look clearly different: different first "
+                     "words, different structure, different phrases.\n" + "\n---\n".join(recent["texts"][-3:]))
 
     return (
         "\n".join(facts)
@@ -348,17 +384,20 @@ def build_prompt(lead, settings):
         + "\n\nHow to write this one:\n" + "\n".join(style)
         + f"\n\nLanguage: {LANG_RULES.get(language, LANG_RULES['English'])}"
         + "\nWrite the message now."
-    )
+    ), shape
 
 
-def _remember_opening(text, scope=None):
-    first = text.strip().split("\n")[0][:70]
-    with _openings_lock:
-        if len(_recent_openings) > 5000:
-            _recent_openings.clear()
-        recent = _recent_openings.setdefault(scope, [])
-        recent.append(first)
-        del recent[:-6]
+def build_prompt(lead, settings):
+    return _build(lead, settings)[0]
+
+
+def _remember(text, shape, scope=None):
+    with _recent_lock:
+        if len(_recent) > 5000:
+            _recent.clear()
+        r = _recent.setdefault(scope, {"shapes": [], "texts": []})
+        r["shapes"] = (r["shapes"] + [shape])[-6:]
+        r["texts"] = (r["texts"] + [text[:400]])[-3:]
 
 
 # ---------- templates (used when Gemini is unavailable) ----------
@@ -392,9 +431,20 @@ def _notes(s):
     return [notes] if notes else []
 
 
+def _work_en(s):
+    """Lines from the user's work answers, for the English template."""
+    lines = [f"I've made websites for {s['past_work']}."] if s.get("past_work") else []
+    price, days = s.get("price_from"), s.get("delivery_time")
+    if price and days:
+        lines.append(f"Websites start from {price}, ready in {days}.")
+    elif price or days:
+        lines.append(f"Websites start from {price}." if price else f"Websites are usually ready in {days}.")
+    return lines
+
+
 def _template_en(lead, s):
     name = short_name(lead.get("name"))
-    me = first_name(s.get("my_name")) or "a web designer"
+    me = (s.get("my_name") or "").strip() or "a web designer"
     intro = f"Hello {name}, I'm {me}"
     intro += f" from {s['my_business']}" if s.get("my_business") else ""
     city = (s.get("my_city") or "").split(",")[0].strip()
@@ -405,12 +455,12 @@ def _template_en(lead, s):
     offer = s.get("offer") or "a free sample homepage"
     help_line = f"I can make you {offer}."
     ask = "Would you like to see it? No problem if not interested, I won't message again."
-    return "\n".join([intro, _observation_en(lead, name), help_line] + _notes(s) + [ask]) + _signature(s)
+    return "\n".join([intro, _observation_en(lead, name), help_line] + _work_en(s) + _notes(s) + [ask]) + _signature(s)
 
 
 def _template_hinglish(lead, s):
     name = short_name(lead.get("name"))
-    me = first_name(s.get("my_name")) or "web designer"
+    me = (s.get("my_name") or "").strip() or "web designer"
     t = lead.get("site_type")
     issues = lead.get("issues") or []
     obs = {
@@ -431,7 +481,7 @@ def _template_hinglish(lead, s):
 
 def _template_hindi(lead, s):
     name = short_name(lead.get("name"))
-    me = first_name(s.get("my_name")) or "वेब डिज़ाइनर"
+    me = (s.get("my_name") or "").strip() or "वेब डिज़ाइनर"
     t = lead.get("site_type")
     issues = lead.get("issues") or []
     obs = {
@@ -477,8 +527,9 @@ def draft_message(lead, settings, use_gemini=True):
     """Return (text, source, error). Never raises."""
     if use_gemini and settings.get("_gemini_key"):
         try:
-            text, model = generate(build_prompt(lead, settings), SYSTEM, settings)
-            _remember_opening(text, settings.get("_scope"))
+            prompt, shape = _build(lead, settings)
+            text, model = generate(prompt, SYSTEM, settings)
+            _remember(text, shape, settings.get("_scope"))
             return text + _signature(settings), f"ai:{model}", ""
         except DraftError as e:
             return template_message(lead, settings), "template", str(e)

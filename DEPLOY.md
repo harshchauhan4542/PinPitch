@@ -15,7 +15,7 @@ All live settings are in `.env.production`, which is never committed.
 
 ## Deploy a new version
 ```powershell
-.venv\Scripts\python -m pytest tests -q
+.venv\Scripts\python -m pytest backend\tests -q
 powershell -ExecutionPolicy Bypass -File deploy\deploy.ps1
 ```
 The container upgrades the database tables itself on start (`python manage.py migrate`).
@@ -26,13 +26,29 @@ The container upgrades the database tables itself on start (`python manage.py mi
 3. In `.env.production`, set `APP_URL=https://pinpitch.<your-subdomain>.workers.dev`. Keep `TASKS_URL` on the
    run.app address. Redeploy.
 
-## Turning on payments (later)
-1. Razorpay KYC (PAN, bank account; a real domain helps approval).
-2. Razorpay → Subscriptions → Plans: Solo monthly ₹149 and Solo yearly ₹1,490.
-3. Settings → Webhooks: `<APP_URL>/billing/webhook`, tick all `subscription.*` events, and choose a secret.
-4. Add to `.env.production`: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
-   `RAZORPAY_PLAN_SOLO_MONTHLY`, `RAZORPAY_PLAN_SOLO_YEARLY`. Redeploy. "Coming soon" turns into "Choose Solo".
-5. Test with `rzp_test_` keys first, then live keys.
+## Turning on payments
+The code is done (`backend/web/billing.py`); only Razorpay settings are missing.
+
+**Before applying:** fill in `LEGAL_NAME`, `CONTACT_EMAIL`, `CONTACT_ADDRESS`, `GRIEVANCE_OFFICER` in
+`.env.production` and redeploy. Razorpay's reviewers open your site and check for pricing, terms, privacy,
+refund and contact pages with your real name and address. All of them exist already.
+
+**Test mode (no KYC needed):**
+1. Sign up at dashboard.razorpay.com (Individual / Proprietorship). Stay in **Test Mode**.
+2. Account & Settings → API Keys → generate `rzp_test_...` key id and secret.
+3. Subscriptions → Plans → create Solo monthly (₹149, every 1 month) and Solo yearly (₹1,490, every 12 months).
+   Copy each `plan_...` id.
+4. Account & Settings → Webhooks → Add: URL `<APP_URL>/billing/webhook`, a long random secret, and tick every
+   `subscription.*` event.
+5. `.env.production`: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
+   `RAZORPAY_PLAN_SOLO_MONTHLY`, `RAZORPAY_PLAN_SOLO_YEARLY`. Redeploy. "Coming soon" becomes "Choose Solo".
+6. On the live site, buy Solo with UPI `success@razorpay` (or a recurring test card from Razorpay's
+   "Test Card Details" docs page; not every test card supports subscriptions). Check that the
+   plan switches to Solo, that the webhook shows "200" under Webhooks, then cancel and check that it ends.
+
+**Live mode:** complete KYC (PAN, bank account, address proof, website). Ask support to enable
+**Subscriptions** if the menu is locked. Switch to Live Mode, then repeat steps 2 to 5 with `rzp_live_` keys
+(plans and webhooks are separate in live mode). Redeploy.
 
 ## Costs to watch
 - **Google Places** is the only thing that can cost money: about ₹3 per call past 1,000 calls a month. The app

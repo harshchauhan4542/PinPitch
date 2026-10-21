@@ -18,6 +18,14 @@ FIELDS = {
     "offer": ("a free homepage mock-up, so you can see the idea before paying anything", "str", 300),
     # What the user wants every outreach message to mention (their own words)
     "message_notes": ("", "str", 500),
+    # Optional answers about the user's work, given to Gemini so messages are specific to them
+    "experience": ("", "str", 120),
+    "past_work": ("", "str", 300),
+    "price_from": ("", "str", 80),
+    "delivery_time": ("", "str", 80),
+    "included": ("", "str", 300),
+    "difference": ("", "str", 300),
+    "proof": ("", "str", 300),
     "country_code": ("91", "digits", 4),
     "region_code": ("IN", "region", 2),
     "skip_ok_sites": (False, "bool", None),
