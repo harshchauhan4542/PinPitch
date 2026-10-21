@@ -65,7 +65,7 @@ class Config:
 
     # Email: resend | smtp | console
     MAIL_PROVIDER = _str("MAIL_PROVIDER", "console")
-    MAIL_FROM = _str("MAIL_FROM", "Pinpitch <hello@example.com>")
+    MAIL_FROM = _str("MAIL_FROM", "Pinpitch <pin.pitch.web@gmail.com>")
     RESEND_API_KEY = _str("RESEND_API_KEY")
     SMTP_HOST = _str("SMTP_HOST")
     SMTP_PORT = _int("SMTP_PORT", 587)
@@ -86,7 +86,7 @@ class Config:
 
     # Business details shown on legal pages and invoices
     LEGAL_NAME = _str("LEGAL_NAME", "Your Legal Name or Company")
-    CONTACT_EMAIL = _str("CONTACT_EMAIL", "support@example.com")
+    CONTACT_EMAIL = _str("CONTACT_EMAIL", "pin.pitch.web@gmail.com")
     CONTACT_ADDRESS = _str("CONTACT_ADDRESS", "Your registered address, City, State, PIN, India")
     GRIEVANCE_OFFICER = _str("GRIEVANCE_OFFICER")
 
