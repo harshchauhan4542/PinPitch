@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Outreach engine: build map</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#16211e;--mute:#566660;--line:#d3dcd8;--acc:#0b6b57;--acc2:#e8f3ef;--code:#10201c;--codeink:#d8f0e8;--warn:#8a4b00;--warnbg:#fdf1e0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101715;--card:#18221f;--ink:#e6eeeb;--mute:#9bada7;--line:#2c3a36;--acc:#4fd1b0;--acc2:#16312b;--code:#0a100e;--codeink:#cfeee4;--warn:#f0b866;--warnbg:#33260f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101715;--card:#18221f;--ink:#e6eeeb;--mute:#9bada7;--line:#2c3a36;--acc:#4fd1b0;--acc2:#16312b;--code:#0a100e;--codeink:#cfeee4;--warn:#f0b866;--warnbg:#33260f;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,"Iowan Old Style",Cambria,serif}
+main{max-width:860px;margin:0 auto;padding:40px 20px 80px}
+h1{font:700 clamp(30px,6vw,44px)/1.1 "Trebuchet MS",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+h2{font:700 25px/1.2 "Trebuchet MS",system-ui,sans-serif;margin:50px 0 12px;padding-top:20px;border-top:2px solid var(--ink)}
+h3{font:700 18px/1.3 "Trebuchet MS",system-ui,sans-serif;margin:0 0 8px}
+p{margin:0 0 14px;max-width:70ch}
+.lead{font-size:19px;color:var(--mute)}
+ul,ol{padding-left:22px;margin:0 0 14px;max-width:70ch}
+li{margin-bottom:5px}
+code{font:14px ui-monospace,Consolas,monospace;background:var(--acc2);padding:1px 5px;border-radius:4px}
+.route{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0;font:600 14px system-ui,sans-serif}
+.route a{background:var(--card);border:1.5px solid var(--acc);border-radius:6px;padding:8px 12px;color:var(--ink);text-decoration:none}
+.route a:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.phase{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--acc);border-radius:8px;padding:18px 20px;margin:18px 0}
+.meta{font:14px/1.5 system-ui,sans-serif;color:var(--mute);margin-bottom:10px}
+.done{background:var(--acc2);padding:10px 14px;border-radius:6px;font:15px/1.5 system-ui,sans-serif;margin:12px 0 0}
+.promptbox{position:relative;margin:12px 0}
+pre{background:var(--code);color:var(--codeink);padding:14px 16px;border-radius:8px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;font:14px/1.55 ui-monospace,Consolas,monospace;margin:0}
+button{position:absolute;top:8px;right:8px;font:600 13px system-ui,sans-serif;background:var(--acc);color:var(--bg);border:0;border-radius:5px;padding:5px 11px;cursor:pointer}
+.wrap{overflow-x:auto;margin:14px 0 20px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:560px;font:15px/1.45 system-ui,sans-serif}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--acc2)}
+tr:last-child td{border-bottom:0}
+.tree{background:var(--code);color:var(--codeink);padding:16px;border-radius:8px;font:14px/1.6 ui-monospace,Consolas,monospace;overflow-x:auto;white-space:pre}
+.note{background:var(--warnbg);color:var(--warn);padding:14px 16px;border-radius:8px;margin:16px 0;font-size:16px}
+.note p{margin:0;max-width:none}
+@media (max-width:520px){body{font-size:16px}pre{padding-top:42px}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Outreach engine: build map</h1>
+<p class="lead">Everything you need to build it with Claude Code, in order. Free tools only. You press send on WhatsApp; the engine does the rest.</p>
+
+<nav class="route" aria-label="Phases">
+<a href="#setup">Setup</a><a href="#p1">1 Find</a><a href="#p2">2 Audit</a><a href="#p3">3 Draft</a><a href="#p4">4 Sheet</a><a href="#p5">5 Run</a><a href="#send">Send</a><a href="#fix">Fixes</a>
+</nav>
+
+<h2>What you end up with</h2>
+<p>One command, <code>python main.py "restaurants in YourCity" 50</code>, produces <code>leads.xlsx</code> with about 50 businesses. Each row has the business name, phone number and a ready-to-send outreach message, plus a few helper columns.</p>
+<div class="wrap"><table>
+<thead><tr><th>Column</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Business name</td><td>Google Places API</td></tr>
+<tr><td>Phone number</td><td>Google Places API</td></tr>
+<tr><td>Outreach message</td><td>Gemini, from audit facts</td></tr>
+<tr><td>Website (helper)</td><td>Google Places API</td></tr>
+<tr><td>Issues found (helper)</td><td>Your audit script</td></tr>
+<tr><td>WhatsApp link (helper)</td><td>Built from phone + message, for one-tap sending</td></tr>
+<tr><td>Status (helper)</td><td>Empty dropdown: sent / replied / won / no</td></tr>
+</tbody></table></div>
+<p>No email column, as you asked. The helper columns are optional; delete them if you want only the three.</p>
+
+<h2 id="setup">Setup (before opening Claude Code)</h2>
+<ol>
+<li><b>Wait for your session reset.</b> Your last screenshot showed 100% used until 11:20 pm.</li>
+<li><b>Install Python 3.10 or newer</b> and check with <code>python --version</code>.</li>
+<li><b>Google Cloud:</b> create a project, enable <b>Places API (New)</b>, add billing (a card is required, but you stay within free limits), and create an API key. Restrict the key to Places API only.</li>
+<li><b>Set a hard quota:</b> in Cloud console, Quotas, set Places API requests to a low daily number such as 50, and add a budget alert of ₹100. This is your safety net against a runaway bug.</li>
+<li><b>Gemini key:</b> create one free in Google AI Studio.</li>
+<li><b>Create a folder</b> named <code>outreach-engine</code>, open it in VS Code, and put both keys in a file called <code>.env</code>:</li>
+</ol>
+<div class="tree">GOOGLE_PLACES_KEY=your_key_here
+GEMINI_KEY=your_key_here</div>
+<ol start="7">
+<li><b>In Claude Code, run <code>/model</code> and choose Sonnet.</b> It uses far less of your limit and is plenty for this.</li>
+<li>Also tell Claude Code never to print or commit the keys (the first prompt below does this).</li>
+</ol>
+
+<h2>Target folder layout</h2>
+<div class="tree">outreach-engine/
+  .env              your two keys (never share)
+  .gitignore        contains .env and cache/
+  config.py         limits, model name, your pitch details
+  find_leads.py     Phase 1: Google Places search
+  audit_site.py     Phase 2: website checks
+  draft_message.py  Phase 3: Gemini message writer
+  build_sheet.py    Phase 4: Excel output
+  main.py           Phase 5: runs everything
+  cache/            saved raw results, so reruns cost nothing
+  leads.xlsx        the final sheet</div>
+
+<h2 id="p1">Phase 1: find businesses</h2>
+<div class="phase">
+<div class="meta">Goal: list businesses with name, phone and website. Cost: about 3 API calls for 50 businesses.</div>
+<p>One Places Text Search call returns up to 20 results, and you can page up to 60. Google bills per request, not per result, so 50 businesses is about 3 billable calls. Phone and website fields place the request in the Enterprise tier, which has a small free allowance (about 1,000 calls a month, check your account), so this is still tiny.</p>
+<div class="promptbox"><pre id="pr1">Create a Python project in this folder for a lead-finding tool.
+Rules: read keys from .env with python-dotenv, never print them, add .env and cache/ to .gitignore.
+Create config.py with MAX_BUSINESSES=50, MAX_API_CALLS=5, GEMINI_MODEL="gemini-2.5-flash".
+Create find_leads.py with a function find_leads(query, limit) that uses Google Places API (New) Text Search (POST https://places.googleapis.com/v1/places:searchText) with an X-Goog-FieldMask asking only for: places.id, places.displayName, places.nationalPhoneNumber, places.internationalPhoneNumber, places.websiteUri, places.rating, places.userRatingCount, places.businessStatus. Page with nextPageToken until limit is reached. Hard-stop at MAX_API_CALLS calls. Skip businesses with no phone or that are not OPERATIONAL. Cache raw responses in cache/ so reruns make no new API calls. Add a test at the bottom: python find_leads.py "restaurants in YourCity" 5 prints name, phone, website.
+Do not run it yet. Tell me what to do to test it.</pre><button type="button" data-copy="pr1">Copy</button></div>
+<div class="done"><b>Done when:</b> you run it for 5 businesses and see real names, phone numbers and websites printed.</div>
+</div>
+
+<h2 id="p2">Phase 2: audit each website</h2>
+<div class="phase">
+<div class="meta">Goal: turn each lead into a short list of true facts. Cost: free, no API except the optional PageSpeed one.</div>
+<p>Each lead falls into one of four types: no website, social page only (Facebook, Instagram, Linktree), weak website, or fine website. The facts below feed the message, so Gemini never has to invent anything.</p>
+<div class="promptbox"><pre id="pr2">Create audit_site.py with a function audit(website_url) returning a dict: {"type": "none" | "social" | "weak" | "ok", "issues": [list of short plain-English strings]}.
+Rules: if url is empty, type is "none". If the domain is facebook.com, instagram.com, linktr.ee or wa.me, type is "social". Otherwise fetch with requests (timeout 10s, a normal browser User-Agent, follow redirects, catch every error) and check with BeautifulSoup:
+- site does not load -> issue "website does not load"
+- not https -> "no HTTPS (browsers show a warning)"
+- no meta viewport tag -> "not mobile friendly"
+- footer or page shows a copyright year 3 or more years old -> "looks outdated (copyright YEAR)"
+- no contact form and no tel: link -> "no easy way to contact or call from the site"
+- no WhatsApp link (wa.me or api.whatsapp.com) -> "no WhatsApp button"
+- missing title or meta description -> "weak Google basics"
+- page over 3 MB or response over 4 seconds -> "slow to load"
+type is "weak" if there are 2 or more issues, else "ok". Only report issues you actually detected. Wait 1 second between sites. Add a test at the bottom that audits 3 URLs I pass in.</pre><button type="button" data-copy="pr2">Copy</button></div>
+<div class="done"><b>Done when:</b> auditing a few real sites gives sensible issues, and a Facebook link is labelled "social".</div>
+</div>
+
+<h2 id="p3">Phase 3: write the messages with Gemini</h2>
+<div class="phase">
+<div class="meta">Goal: one short personalised message per lead. Cost: free Gemini tier, not your Claude limit.</div>
+<div class="promptbox"><pre id="pr3">Create draft_message.py with a function draft_message(business, audit_result) that calls the Gemini API (google-genai package, model from config.py, key from .env) and returns only the message text.
+Put my details in config.py: MY_NAME, MY_SERVICES ("simple websites for local businesses, redesigns, speed fixes"), MY_PORTFOLIO_LINK, LANGUAGE ("English" or "Hindi" or "Hinglish").
+Prompt rules for Gemini: write 3 to 4 short lines in LANGUAGE, friendly and plain, not salesy. Line 1: greet and say who I am. Line 2: ONE specific observation using only the facts given (no website, only a Facebook page, or the first listed issue). Never invent facts, prices, results or compliments. Line 3: one sentence on how I can help. Line 4: an easy yes/no question, then "No problem if not interested, I won't message again." Use a different type of opening for each business type (none / social / weak / ok). No emojis, no links except MY_PORTFOLIO_LINK in the last line.
+Handle rate limits: sleep 5 seconds between calls and retry up to 3 times on HTTP 429 with increasing delay. If Gemini fails, return an empty string rather than crashing.
+Add a test at the bottom that drafts 3 sample messages.</pre><button type="button" data-copy="pr3">Copy</button></div>
+<div class="done"><b>Done when:</b> 3 sample messages read like a person wrote them and mention only real findings. Read them aloud; if one sounds like an advert, ask Claude Code to tighten the prompt rules.</div>
+</div>
+
+<h2 id="p4">Phase 4: build the Excel sheet</h2>
+<div class="phase">
+<div class="meta">Goal: a clean leads.xlsx you can open and use immediately.</div>
+<div class="promptbox"><pre id="pr4">Create build_sheet.py using openpyxl. Function build_sheet(rows, path="leads.xlsx") with columns in this order: Business name, Phone number, Outreach message, Website, Issues found, WhatsApp link, Status.
+- WhatsApp link = "https://wa.me/" + phone digits only (add country code 91 if it is a 10-digit Indian number) + "?text=" + URL-encoded message.
+- Status column has a dropdown: new, sent, replied, won, no.
+- Wrap text in the message column, set sensible column widths, bold and freeze the header row, add filters.
+- Never overwrite an existing leads.xlsx: save as leads_YYYYMMDD_HHMM.xlsx if the file exists.</pre><button type="button" data-copy="pr4">Copy</button></div>
+<div class="done"><b>Done when:</b> the sheet opens in Excel, messages are readable, and clicking a WhatsApp link opens a chat with the message already typed.</div>
+</div>
+
+<h2 id="p5">Phase 5: join it together and run</h2>
+<div class="phase">
+<div class="meta">Goal: one command for the whole pipeline.</div>
+<div class="promptbox"><pre id="pr5">Create main.py: python main.py "QUERY" N runs find_leads, then audit_site for each lead, then draft_message, then build_sheet. Show a simple progress line per business. Save results to cache/ after every business so a crash or rerun does not repeat paid or rate-limited calls. Stop immediately if the Places call limit in config.py is reached. Print a summary at the end: how many leads, how many by type, how many messages failed. Do not run it; tell me the exact command for a 5-business test.</pre><button type="button" data-copy="pr5">Copy</button></div>
+<p>Then run it yourself in the terminal, not through Claude Code, so it costs no Claude usage:</p>
+<div class="tree">python main.py "restaurants in YourCity" 5     # test
+python main.py "restaurants in YourCity" 50    # full run</div>
+<div class="done"><b>Done when:</b> the 5-business test works end to end. Only then run 50.</div>
+</div>
+
+<div class="note"><p><b>Shortcut:</b> you can paste all five prompts into one message, but one big prompt makes debugging harder. If you want to save limit, use it only after you are comfortable, and still run the 5-business test first.</p></div>
+
+<h2 id="send">Sending: the part you do by hand</h2>
+<ol>
+<li>Use <b>WhatsApp Business on a separate number</b>, with your name, services and portfolio link in the profile.</li>
+<li>Open leads.xlsx, read the message, click the WhatsApp link, check the chat, press send, set Status to "sent".</li>
+<li>Start with 10 to 15 a day, grow slowly to 30 to 40. Send in business hours.</li>
+<li>Edit messages that sound off. Never send the identical text to everyone.</li>
+<li>One follow-up after 4 to 5 days. If someone says no or stop, set Status to "no" and never message again.</li>
+<li>Do not connect an auto-sender. Unofficial automation of WhatsApp can get the number banned, and messaging strangers is the biggest trigger.</li>
+</ol>
+
+<h2>Claude Code usage plan (Pro)</h2>
+<div class="wrap"><table>
+<thead><tr><th>Step</th><th>Approx. use of 5-hour session</th></tr></thead>
+<tbody>
+<tr><td>Phases 1 to 5 prompts, smooth</td><td>10 to 20%</td></tr>
+<tr><td>With a few fixes</td><td>30 to 50%</td></tr>
+<tr><td>Running the script yourself</td><td>0%</td></tr>
+</tbody></table></div>
+<p>These are my estimates, since exact limits are not published. Keep usage low by testing on 5 businesses, running scripts yourself, and not pasting results back into the chat.</p>
+
+<h2 id="fix">Common problems</h2>
+<div class="wrap"><table>
+<thead><tr><th>Problem</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>Places returns 403 or "API not enabled"</td><td>Enable Places API (New) in Cloud, check billing is on, check the key restriction allows Places.</td></tr>
+<tr><td>Gemini returns 429</td><td>Free tier limit. Wait, or raise the sleep time in config. Daily limits reset every day.</td></tr>
+<tr><td>Gemini model not found</td><td>Model names change. Ask Claude Code to check the current model list and update config.py.</td></tr>
+<tr><td>Many phone numbers missing</td><td>Normal for some businesses; the script skips them. Search a more specific category or area.</td></tr>
+<tr><td>Website audit says "does not load" for good sites</td><td>Some sites block scripts. Open the site by hand before using that claim in a message.</td></tr>
+<tr><td>Fewer than 50 results</td><td>Google returns up to about 60 per search. Use a second query (another area or category).</td></tr>
+</tbody></table></div>
+
+<h2>Upgrades for later</h2>
+<ul>
+<li>Run several searches (categories and neighbourhoods) and merge by place ID to avoid duplicates.</li>
+<li>Add the free Google PageSpeed Insights API for a real mobile speed score.</li>
+<li>Score leads: many reviews plus a weak site means a higher priority.</li>
+<li>Build 2 or 3 demo sites for your portfolio. It will lift replies more than any script improvement.</li>
+</ul>
+
+<p style="margin-top:36px;color:var(--mute);font:14px/1.5 system-ui,sans-serif">Prices, free limits and model names change. Check Google Cloud and AI Studio pages before relying on any number here.</p>
+
+</main>
+<script>
+document.querySelectorAll('button[data-copy]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var t=document.getElementById(b.getAttribute('data-copy')).innerText;
+    var done=function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){})}
+    else{var r=document.createRange();r.selectNodeContents(document.getElementById(b.getAttribute('data-copy')));var s=window.getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');done()}catch(e){}}
+  });
+});
+</script>
+</body>
+</html>

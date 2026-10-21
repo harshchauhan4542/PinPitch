@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outreach Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Rozha+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F2B807'/%3E%3Cpath d='M9 7v18M7 7v18' stroke='%23B3261E' stroke-width='1.5'/%3E%3Cpath d='M13 12h12M13 17h12M13 22h8' stroke='%231E2A5E' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="board">
+  <div class="board-inner">
+    <a class="wordmark" href="#find">Outreach Engine</a>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#find" data-tab="find">Find</a>
+      <a href="#history" data-tab="history">History</a>
+      <a href="#leads" data-tab="leads">Leads <span class="count" id="nav-leads"></span></a>
+      <a href="#send" data-tab="send">Send <span class="count" id="nav-send"></span></a>
+      <a href="#settings" data-tab="settings">Settings</a>
+    </nav>
+    <div class="today" id="today" title="WhatsApp messages you marked as sent today">
+      <span class="today-num" id="today-num">0</span>
+      <span class="today-label">of <span id="today-target">15</span> sent today</span>
+    </div>
+  </div>
+</header>
+
+<div class="setup-strip" id="setup-strip" hidden>
+  <p id="setup-text"></p>
+  <a class="btn btn-small btn-ink" href="#settings">Open Settings</a>
+</div>
+
+<main id="app">
+
+<!-- FIND -->
+<section class="view" id="view-find" hidden>
+  <section class="checklist" id="checklist" hidden aria-label="Get started">
+    <h2 class="checklist-title">Get started</h2>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <form class="sentence" id="find-form" autocomplete="off">
+    <h1 class="sr-only">Find businesses</h1>
+    <div class="sentence-line">
+      <span>Find</span>
+      <label class="slot slot-wide"><span class="sr-only">Kind of business</span>
+        <input id="f-category" name="category" placeholder="real estate agents" required list="category-ideas"></label>
+      <span>in</span>
+      <label class="slot slot-wider"><span class="sr-only">Location</span>
+        <input id="f-location" name="location" placeholder="Kolkata" required></label>
+      <span>and bring me</span>
+      <label class="slot slot-num"><span class="sr-only">How many new businesses</span>
+        <input id="f-wanted" name="wanted" type="number" min="1" max="200" value="20"></label>
+      <span>new businesses.</span>
+    </div>
+    <datalist id="category-ideas"></datalist>
+    <div class="ideas" id="ideas" aria-label="Business ideas"></div>
+
+    <div class="find-foot">
+      <div class="find-hint" id="find-hint"></div>
+      <button class="btn btn-ink btn-big" type="submit" id="find-btn">Find businesses</button>
+    </div>
+  </form>
+
+  <section class="job" id="job" hidden aria-live="polite">
+    <div class="job-head">
+      <div>
+        <h2 class="job-title" id="job-title">Searching</h2>
+        <p class="job-stage" id="job-stage"></p>
+      </div>
+      <button class="btn btn-small btn-line" id="job-stop" type="button">Stop</button>
+    </div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="job-bar"><span id="job-fill"></span></div>
+    <ol class="log" id="job-log"></ol>
+    <div class="job-done" id="job-done" hidden>
+      <a class="btn btn-ink" id="job-view" href="#leads">Review the new leads</a>
+      <a class="btn btn-line" href="#send">Start sending</a>
+    </div>
+  </section>
+
+  <section class="results" id="results" hidden aria-live="polite">
+    <div class="results-head">
+      <div>
+        <h2 class="results-title" id="results-title">Results</h2>
+        <p class="results-sub" id="results-sub"></p>
+      </div>
+      <div class="results-actions">
+        <a class="btn btn-line" id="results-export" href="/api/export">Download Excel</a>
+        <a class="btn btn-ink" href="#send">Send one by one</a>
+      </div>
+    </div>
+    <div class="ledger-wrap">
+      <table class="ledger results-table cards-table">
+        <thead><tr>
+          <th scope="col" class="c-biz">Business name</th>
+          <th scope="col" class="c-loc">Location</th>
+          <th scope="col" class="c-phone">Phone</th>
+          <th scope="col" class="c-msg">Outreach message</th>
+          <th scope="col" class="c-wa">WhatsApp</th>
+        </tr></thead>
+        <tbody id="results-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="register">
+    <div class="register-head">
+      <h2 class="register-title">Recent searches</h2>
+      <a class="btn-text" href="#history">See all history</a>
+    </div>
+    <div id="searches"></div>
+  </section>
+</section>
+
+<!-- HISTORY -->
+<section class="view" id="view-history" hidden>
+  <div id="history-list-view">
+    <div class="toolbar">
+      <h1 class="view-title">History</h1>
+      <label class="search-box"><span class="sr-only">Search history</span>
+        <input id="h-q" type="search" placeholder="Search by business type or place"></label>
+    </div>
+    <p class="view-sub">Every search you've run, saved on this computer, with how the outreach went.</p>
+    <div id="history-list"></div>
+  </div>
+  <div id="history-detail" hidden></div>
+</section>
+
+<!-- LEADS -->
+<section class="view" id="view-leads" hidden>
+  <div class="toolbar">
+    <h1 class="view-title">Leads</h1>
+    <label class="search-box"><span class="sr-only">Search leads</span>
+      <input id="l-q" type="search" placeholder="Search name, area or phone"></label>
+    <label class="select"><span class="sr-only">Status</span>
+      <select id="l-status">
+        <option value="">Any status</option>
+        <option value="new">Not contacted</option>
+        <option value="sent">Sent, waiting</option>
+        <option value="followed_up">Followed up</option>
+        <option value="replied">Replied</option>
+        <option value="won">Won</option>
+        <option value="no">Not interested</option>
+        <option value="skipped">Skipped</option>
+      </select></label>
+    <label class="select"><span class="sr-only">Sort</span>
+      <select id="l-sort">
+        <option value="priority">Best first</option>
+        <option value="newest">Newest first</option>
+        <option value="reviews">Most reviews</option>
+        <option value="name">A to Z</option>
+        <option value="updated">Recently changed</option>
+      </select></label>
+    <a class="btn btn-line" id="l-export" href="/api/export">Download Excel</a>
+  </div>
+  <div class="chips type-row" id="l-types" role="group" aria-label="Filter by website status"></div>
+  <p class="filter-note" id="l-search-note" hidden></p>
+  <div class="ledger-wrap">
+    <table class="ledger" id="ledger">
+      <thead><tr>
+        <th scope="col" class="c-pri">Priority</th>
+        <th scope="col">Business</th>
+        <th scope="col">Website</th>
+        <th scope="col" class="c-num">Google</th>
+        <th scope="col">Status</th>
+      </tr></thead>
+      <tbody id="ledger-body"></tbody>
+    </table>
+    <div class="empty" id="ledger-empty" hidden></div>
+  </div>
+</section>
+
+<!-- SEND -->
+<section class="view" id="view-send" hidden>
+  <div class="send-grid">
+    <div class="send-main" id="send-main"></div>
+    <aside class="send-side">
+      <section class="side-block">
+        <h2 class="side-title">Today</h2>
+        <p class="big-count"><span id="s-today">0</span><small> of <span id="s-target">15</span></small></p>
+        <div class="meter"><span id="s-meter"></span></div>
+        <p class="side-note" id="s-hours"></p>
+      </section>
+      <section class="side-block">
+        <h2 class="side-title">Follow-ups due</h2>
+        <div id="s-followups"></div>
+      </section>
+      <section class="side-block side-rules">
+        <h2 class="side-title">Keep the number safe</h2>
+        <ul>
+          <li>Week one: 10 to 15 messages a day. Grow slowly to 30 or 40.</li>
+          <li>Send in business hours. Read every message before sending.</li>
+          <li>One follow-up only. "No" or "stop" means never again.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section class="view" id="view-settings" hidden>
+  <h1 class="view-title">Settings</h1>
+  <form id="settings-form" class="settings" autocomplete="off">
+    <section class="set-group" id="keys-group">
+      <h2>API keys</h2>
+      <p class="set-help">Saved only in the <code>.env</code> file on this computer. They are never shown again here.</p>
+      <div class="field">
+        <label for="k-places">Google Places key</label>
+        <input id="k-places" type="password" placeholder="Paste to add or replace">
+        <p class="key-state" id="k-places-state"></p>
+        <p class="field-help">Google Cloud console: enable Places API (New), turn on billing, create a key. <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">Open Places API page</a></p>
+      </div>
+      <div class="field">
+        <label for="k-gemini">Gemini key</label>
+        <input id="k-gemini" type="password" placeholder="Paste to add or replace">
+        <p class="key-state" id="k-gemini-state"></p>
+        <p class="field-help">Free from Google AI Studio. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a Gemini key</a></p>
+      </div>
+      <div class="row-actions">
+        <button class="btn btn-ink" type="button" id="save-keys">Save keys</button>
+        <button class="btn btn-line" type="button" id="test-gemini">Check Gemini key</button>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <h2>About you</h2>
+      <p class="set-help">Used in every message. Gemini only uses what you write here.</p>
+      <div class="field-grid">
+        <div class="field"><label for="s-my_name">Your name</label><input id="s-my_name" name="my_name" placeholder="Your first name"></div>
+        <div class="field"><label for="s-my_business">Studio name <span class="opt">(optional)</span></label><input id="s-my_business" name="my_business"></div>
+        <div class="field span2"><label for="s-my_services">What you offer</label><input id="s-my_services" name="my_services"></div>
+        <div class="field span2"><label for="s-offer">Your free offer</label><input id="s-offer" name="offer"><p class="field-help">Read as "I can make you …". A concrete free sample gets more replies than a pitch.</p></div>
+        <div class="field"><label for="s-my_city">Your city</label><input id="s-my_city" name="my_city" placeholder="Bhiwani, Haryana"><p class="field-help">Messages to businesses in your city say you're local.</p></div>
+        <div class="field"><label for="s-portfolio_link">Portfolio link</label><input id="s-portfolio_link" name="portfolio_link" placeholder="https://"></div>
+        <div class="field"><label for="s-language">Message language</label>
+          <select id="s-language" name="language"><option>English</option><option>Hinglish</option><option>Hindi</option></select></div>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <h2>Gemini</h2>
+      <p class="set-help">Free daily limits differ by model. If the main model runs out, the next one is tried, and then a template.</p>
+      <div class="field-grid">
+        <div class="field"><label for="s-gemini_model">Main model</label><input id="s-gemini_model" name="gemini_model" list="model-list"><datalist id="model-list"></datalist></div>
+        <div class="field"><label for="s-gemini_fallback_models">Backup models</label><input id="s-gemini_fallback_models" name="gemini_fallback_models"><p class="field-help">Comma separated.</p></div>
+        <div class="field"><label for="s-gemini_delay_seconds">Seconds between messages</label><input id="s-gemini_delay_seconds" name="gemini_delay_seconds" type="number" min="0" max="120"></div>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <h2>Limits and habits</h2>
+      <div class="field-grid">
+        <div class="field"><label for="s-max_places_calls_per_search">Google calls per search</label><input id="s-max_places_calls_per_search" name="max_places_calls_per_search" type="number" min="1" max="60"><p class="field-help">Each call returns up to 20 places.</p></div>
+        <div class="field"><label for="s-monthly_places_cap">Google calls per month</label><input id="s-monthly_places_cap" name="monthly_places_cap" type="number" min="1"><p class="field-help">Free up to 1,000. Keep below that.</p></div>
+        <div class="field"><label for="s-daily_send_target">Messages per day</label><input id="s-daily_send_target" name="daily_send_target" type="number" min="1" max="200"></div>
+        <div class="field"><label for="s-followup_after_days">Follow up after (days)</label><input id="s-followup_after_days" name="followup_after_days" type="number" min="1" max="30"></div>
+        <div class="field"><label for="s-hours-start">Business hours</label>
+          <div class="pair"><input id="s-hours-start" type="number" min="0" max="23" aria-label="Opens at hour"><span>to</span><input id="s-hours-end" type="number" min="1" max="24" aria-label="Closes at hour"></div></div>
+        <div class="field"><label for="s-link_style">WhatsApp opens in</label>
+          <select id="s-link_style" name="link_style"><option value="web">Browser (wa.me link)</option><option value="app">WhatsApp desktop app</option></select></div>
+        <div class="field"><label for="s-country_code">Country calling code</label><input id="s-country_code" name="country_code"></div>
+        <div class="field"><label for="s-region_code">Search region</label><input id="s-region_code" name="region_code"><p class="field-help">Two letters, e.g. IN.</p></div>
+      </div>
+      <label class="check"><input type="checkbox" id="s-use_pagespeed" name="use_pagespeed"> Measure mobile speed with Google PageSpeed <span class="opt">(slower; enable PageSpeed Insights API on the same key)</span></label>
+      <label class="check"><input type="checkbox" id="s-skip_ok_sites" name="skip_ok_sites"> Don't write messages for businesses whose website is fine</label>
+    </section>
+
+    <section class="set-group" id="password-group">
+      <h2>Password</h2>
+      <p class="set-help" id="pw-help">Lock the dashboard with a password. You need one before opening it on your phone.</p>
+      <div class="field-grid" id="pw-fields">
+        <div class="field" id="pw-current-field"><label for="pw-current">Current password</label><input id="pw-current" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password" minlength="6"></div>
+      </div>
+      <div class="row-actions">
+        <button class="btn btn-ink" type="button" id="pw-save">Set password</button>
+        <button class="btn btn-line" type="button" id="pw-remove" hidden>Remove password</button>
+        <button class="btn btn-line" type="button" id="pw-lock" hidden>Lock now</button>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <h2>Your data</h2>
+      <p class="set-help">Everything (searches, businesses, messages, replies) is saved on this computer in <code>data/outreach.db</code>. Nothing is uploaded anywhere except the searches you send to Google and the drafts you ask Gemini for.</p>
+      <div class="row-actions">
+        <a class="btn btn-ink" href="/api/backup">Download backup</a>
+        <label class="btn btn-line file-btn">Restore from backup<input type="file" id="restore-file" accept=".zip" hidden></label>
+      </div>
+      <p class="field-help" style="margin-top:8px">Restoring replaces your current searches and businesses with the ones in the backup file.</p>
+    </section>
+
+    <section class="set-group">
+      <h2>Usage</h2>
+      <dl class="usage" id="usage"></dl>
+    </section>
+
+    <div class="save-bar"><button class="btn btn-ink btn-big" type="submit">Save settings</button></div>
+  </form>
+</section>
+
+</main>
+
+<aside class="drawer" id="drawer" hidden aria-label="Lead details">
+  <div class="drawer-inner" id="drawer-inner"></div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<div class="lock" id="lock" hidden>
+  <form class="lock-card" id="lock-form">
+    <p class="lock-mark">Outreach Engine</p>
+    <h1 class="lock-title">Enter your password</h1>
+    <label class="sr-only" for="lock-pass">Password</label>
+    <input id="lock-pass" type="password" autocomplete="current-password" required>
+    <button class="btn btn-ink btn-big" type="submit">Unlock</button>
+    <p class="lock-error" id="lock-error" role="alert"></p>
+  </form>
+</div>
+
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
