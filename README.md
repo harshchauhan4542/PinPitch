@@ -1,46 +1,61 @@
 # Pinpitch
 
-A SaaS for freelance web designers and small studios: find local businesses on Google Maps, check each
-website for real problems, get a short, honest WhatsApp message for each owner, and send it in one tap.
-Sending stays manual (wa.me links), which keeps users' WhatsApp numbers safe.
+Find local businesses that need a website, see exactly what's wrong with their current one, and
+message each owner on WhatsApp in one tap. Built for freelance web designers in India.
 
-## What's inside
+**Live:** https://pinpitch-419316499701.asia-southeast1.run.app
 
-| Part | Where |
-|---|---|
-| Website: landing page, pricing, legal pages | `web/templates/site/`, `web/static/site.css` |
-| Sign up, sign in, email verification, password reset | `web/views/auth.py` |
-| Dashboard: overview, find, campaigns, leads, send, settings, billing, account | `web/templates/app/app.html`, `web/static/app.js` |
-| JSON API (every query scoped to the user's workspace) | `web/views/api.py`, `web/repo.py` |
-| Plans and limits (single source of truth) | `web/plans.py` |
-| Razorpay subscriptions and webhooks | `web/billing.py` |
-| Background searches (thread, Cloud Tasks or worker) | `web/jobs.py` |
-| Search, website checks, message writing, scoring | `engine/` |
-| Operator console | `/admin` (accounts listed in `ADMIN_EMAILS`) |
-| Database models and migrations | `web/models.py`, `migrations/` |
+## How it works
+1. **Find:** search Google Maps for a business type in a city, or within a radius of a map pin.
+2. **Check:** each business's website is opened and checked (no site, social page only, broken, not mobile
+   friendly, no HTTPS, outdated, no WhatsApp button, slow...).
+3. **Write:** Gemini writes a short, honest WhatsApp message (English, Hindi or Hinglish); templates are the fallback.
+4. **Send:** "Open in WhatsApp" with the message ready. The user presses send, so their number stays safe.
+5. **Track:** statuses, replies, follow-ups, do-not-contact list, campaigns, Excel export.
 
-## Run it locally (Windows, PowerShell)
+## Plans
+| | Free | Solo |
+|---|---|---|
+| Price | ₹0 | ₹149 a month (₹1,490 a year) |
+| New leads per month | 20 | 120 |
+| Businesses per search | 10 | 30 |
+| Languages | English | English, Hindi, Hinglish |
+| Google mobile speed score | – | ✓ |
 
+All limits live in `web/plans.py`. Until Razorpay is set up, Solo shows "Coming soon" and you can give it to
+users for free from `/admin`.
+
+## Project layout
+```
+engine/            Business logic: Google Places search, website audit, message writing, scoring, Excel export
+web/               Flask app
+  views/           site (public pages), auth, api (dashboard JSON), account, admin, internal (jobs, health)
+  templates/       site/, auth/, app/ (dashboard shell), admin/
+  static/          CSS, JS, logo, Leaflet map library
+  models.py        Database tables          repo.py      Workspace-scoped queries (data isolation)
+  plans.py         Plans and limits         billing.py   Razorpay subscriptions and webhooks
+  jobs.py          Background searches      security.py  Sessions, CSRF, rate limits, headers
+  config.py        Settings from environment variables
+migrations/        Database schema changes (Alembic)
+tests/             Automated tests (Google is mocked; no real API calls)
+deploy/            deploy.ps1 (Cloud Run), cloudflare-worker.js (free workers.dev address)
+manage.py          Admin commands     run.py   Local server     wsgi.py   Production server entry
+```
+
+## Run locally (Windows PowerShell)
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-dev.txt
-copy .env.example .env      # then add GOOGLE_PLACES_KEY (and GEMINI_KEY)
-.venv\Scripts\python run.py # http://127.0.0.1:5050
+copy .env.example .env          # add GOOGLE_PLACES_KEY and GEMINI_KEY
+.venv\Scripts\python run.py     # http://127.0.0.1:5050
 ```
+Locally, emails aren't sent: the confirmation link is printed in the terminal.
 
-Locally, emails aren't sent. The verification link is printed in the terminal, so open it from there.
-
-## Tests
-
+## Common commands
 ```powershell
-.venv\Scripts\python -m pytest tests -q
+.venv\Scripts\python -m pytest tests -q                              # run the tests
+.venv\Scripts\python manage.py set-plan someone@example.com solo     # give a user Solo for free
+powershell -ExecutionPolicy Bypass -File deploy\deploy.ps1          # deploy the current code to Cloud Run
 ```
 
-The 60 tests mock Google, so they make no real API calls. They cover workspace isolation, plan limits,
-billing signatures and webhooks, resumable jobs, auth flows, and the private-address and Excel-formula
-protections. To run them against Postgres, set `TEST_DATABASE_URL=postgresql://...`.
-
-## Deploy
-
-See [DEPLOY.md](DEPLOY.md): Google Cloud Run with Neon Postgres (free tiers), or any VPS with Docker Compose.
-Every setting is documented in [.env.example](.env.example).
+Deployment and launch steps: [DEPLOY.md](DEPLOY.md). All settings: [.env.example](.env.example).

@@ -114,7 +114,7 @@
 .toggle-opt { border: 0; background: none; padding: 8px 16px; font-weight: 600; font-size: 14.5px; border-radius: 7px; cursor: pointer; color: var(--ink-2); display: inline-flex; gap: 8px; align-items: center; }
 .toggle-opt[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 .save { font-size: 12px; color: var(--wa); font-weight: 700; }
-.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.plans { display: grid; grid-template-columns: repeat(2, minmax(0, 360px)); justify-content: center; gap: 20px; align-items: stretch; }
 .plan { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 26px 24px 28px; display: flex; flex-direction: column; position: relative; }
 .plan-featured { border-color: var(--ink); box-shadow: var(--shadow-2); }
 .plan-flag { position: absolute; top: -12px; left: 22px; margin: 0; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; }
@@ -183,7 +183,6 @@
 
 /* ---------- responsive ---------- */
 @media (max-width: 1080px) {
-  .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 28px; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .step:nth-child(2) { border-right: 0; }
   .step:nth-child(3) { padding-left: 0; }

@@ -348,7 +348,7 @@ a.tile:hover { border-color: var(--line-2); }
 .meter-block .num { font-weight: 600; font-size: 14.5px; }
 .meter-block .sub { font-size: 12.5px; color: var(--mute); }
 .interval-toggle { display: inline-flex; padding: 3px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 9px; margin-bottom: 14px; }
-.app-plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.app-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 340px)); gap: 14px; }
 .app-plan { padding: 20px; display: flex; flex-direction: column; gap: 4px; }
 .app-plan.current { border-color: var(--ink); box-shadow: var(--shadow-2); }
 .app-plan h3 { font: 500 22px/1.1 var(--display); margin: 0; }
@@ -371,7 +371,6 @@ a.tile:hover { border-color: var(--line-2); }
 /* ---------- responsive ---------- */
 @media (max-width: 1180px) {
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .app-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1000px) {
   .shell { grid-template-columns: 1fr; }

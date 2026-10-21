@@ -7,9 +7,6 @@ tests
 **/__pycache__
 *.pyc
 .pytest_cache
-*.html.bak
-outreach-engine-build-map.html
-selling-research.html
-*.bat
 .env.*
 !.env.example
+deploy

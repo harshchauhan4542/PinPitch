@@ -41,28 +41,14 @@ PLANS = {
     "solo": Plan(
         id="solo", name="Solo", tagline="For freelancers finding clients every week",
         price_monthly=149, price_yearly=1490, leads=120, max_per_search=30, concurrent_searches=1,
-        places_calls_per_search=6, rewrites=120, places_calls_month=30, languages=ALL_LANGUAGES,
+        places_calls_per_search=6, rewrites=120, places_calls_month=30, languages=ALL_LANGUAGES, pagespeed=True,
         highlights=("120 new leads a month", "Messages in English, Hindi and Hinglish", "Up to 30 businesses per search",
-                    "120 AI rewrites a month", "Everything in Free"),
-    ),
-    "pro": Plan(
-        id="pro", name="Pro", tagline="For full-time freelancers",
-        price_monthly=399, price_yearly=3990, leads=400, max_per_search=80, concurrent_searches=2,
-        places_calls_per_search=12, rewrites=400, places_calls_month=90, languages=ALL_LANGUAGES, pagespeed=True,
-        highlights=("400 new leads a month", "Google mobile speed score in every check", "Up to 80 businesses per search",
-                    "2 searches at once", "Everything in Solo"),
-    ),
-    "business": Plan(
-        id="business", name="Business", tagline="For studios contacting businesses every day",
-        price_monthly=999, price_yearly=9990, leads=1200, max_per_search=150, concurrent_searches=3,
-        places_calls_per_search=20, rewrites=1200, places_calls_month=250, languages=ALL_LANGUAGES, pagespeed=True,
-        highlights=("1,200 new leads a month", "Up to 150 businesses per search", "3 searches at once",
-                    "1,200 AI rewrites a month", "Priority email support"),
+                    "Google mobile speed score in every check", "120 AI rewrites a month", "Everything in Free"),
     ),
 }
 
-ORDER = ["free", "solo", "pro", "business"]
-PAID = ["solo", "pro", "business"]
+ORDER = ["free", "solo"]
+PAID = ["solo"]
 INTERVALS = ("monthly", "yearly")
 
 

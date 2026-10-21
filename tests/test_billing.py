@@ -64,21 +64,21 @@ def test_unknown_or_yearly_unconfigured_plans_are_refused(client, rzp):
     client.signup("a@example.com")
     assert client.json("POST", "/api/billing/checkout", {"plan": "free"}).status_code == 400
     assert client.json("POST", "/api/billing/checkout", {"plan": "enterprise"}).status_code == 400
-    r = client.json("POST", "/api/billing/checkout", {"plan": "pro", "interval": "yearly"})
+    r = client.json("POST", "/api/billing/checkout", {"plan": "solo", "interval": "yearly"})
     assert r.status_code == 502 and "isn't available" in r.json["error"]
 
 
 def test_webhook_signature_idempotency_and_downgrade(client, rzp):
     client.signup("a@example.com")
-    client.json("POST", "/api/billing/checkout", {"plan": "pro", "interval": "monthly"})
+    client.json("POST", "/api/billing/checkout", {"plan": "solo", "interval": "monthly"})
     ws_id = db.query(Workspace).one().id
-    entity = {"id": "sub_123", "status": "active", "plan_id": "plan_pro_m", "notes": {"workspace_id": str(ws_id)},
+    entity = {"id": "sub_123", "status": "active", "plan_id": "plan_solo_m", "notes": {"workspace_id": str(ws_id)},
               "current_start": int(time.time()), "current_end": int(time.time()) + 86400 * 30}
 
     assert _webhook(client, "subscription.activated", entity, secret=b"wrong").status_code == 400
     assert _webhook(client, "subscription.activated", entity).status_code == 200
     db.remove()
-    assert db.get(Workspace, ws_id).plan == "pro"
+    assert db.get(Workspace, ws_id).plan == "solo"
 
     dup = _webhook(client, "subscription.activated", entity)
     assert dup.json["duplicate"] is True
@@ -90,18 +90,14 @@ def test_webhook_signature_idempotency_and_downgrade(client, rzp):
     assert db.query(Subscription).one().status == "halted"
 
 
-def test_upgrade_existing_subscription_and_cancel(client, rzp):
+def test_already_subscribed_and_cancel(client, rzp):
     client.signup("a@example.com")
     ws = db.query(Workspace).one()
     db.add(Subscription(workspace_id=ws.id, provider_id="sub_123", plan="solo", interval="monthly", status="active"))
     ws.plan = "solo"
     db.commit()
-    r = client.json("POST", "/api/billing/checkout", {"plan": "pro", "interval": "monthly"})
-    assert r.status_code == 200 and r.json["changed"] is True
-    assert rzp[-1][0] == "PATCH" and rzp[-1][2]["schedule_change_at"] == "now"
-    db.remove()
-    assert db.query(Workspace).one().plan == "pro"
-
+    r = client.json("POST", "/api/billing/checkout", {"plan": "solo", "interval": "monthly"})
+    assert r.status_code == 400 and "already" in r.json["error"]
     r = client.json("POST", "/api/billing/cancel")
     assert r.status_code == 200 and r.json["billing"]["subscription"]["cancel_at_period_end"] is True
     assert rzp[-1][1] == "/subscriptions/sub_123/cancel"
@@ -110,19 +106,19 @@ def test_upgrade_existing_subscription_and_cancel(client, rzp):
 def test_comped_plans_survive_webhooks(client, rzp):
     client.signup("a@example.com")
     ws = db.query(Workspace).one()
-    ws.plan, ws.comped = "business", True
+    ws.plan, ws.comped = "solo", True
     db.commit()
     billing.sync_workspace_plan(ws)
-    assert ws.plan == "business"
+    assert ws.plan == "solo"
 
 
 def test_payments_off_mode_shows_coming_soon(client, monkeypatch):
     from web.config import Config
     monkeypatch.setattr(Config, "RAZORPAY_KEY_ID", "")
     html = client.get("/pricing").data.decode()
-    assert "Coming soon" in html and "Early access" in html and "Choose Pro" not in html
+    assert "Coming soon" in html and "Early access" in html and "Choose Solo" not in html
     client.signup("a@example.com")
     b = client.json("GET", "/api/billing").json
     assert b["billing_enabled"] is False
-    r = client.json("POST", "/api/billing/checkout", {"plan": "pro", "interval": "monthly"})
+    r = client.json("POST", "/api/billing/checkout", {"plan": "solo", "interval": "monthly"})
     assert r.status_code == 400 and "aren't set up" in r.json["error"]

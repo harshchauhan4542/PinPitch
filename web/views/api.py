@@ -227,7 +227,7 @@ def create_search():
                     f"They reset on {repo.usage_summary()['resets_on']}.", 402, upgrade=True)
     if len(repo.active_searches()) >= plan.concurrent_searches:
         return fail("A search is already running. Wait for it to finish or stop it."
-                    + ("" if plan.concurrent_searches > 1 else " Pro runs 2 at once."), 409)
+                    , 409)
     note = ""
     capped = min(wanted, plan.max_per_search, remaining)
     if capped < wanted:

@@ -50,7 +50,7 @@ def _cloud_task(search_id, delay_seconds=0):
     task = {
         "httpRequest": {
             "httpMethod": "POST",
-            "url": f"{Config.APP_URL}/internal/searches/{search_id}/run",
+            "url": f"{Config.TASKS_URL}/internal/searches/{search_id}/run",
             "headers": {"Content-Type": "application/json", "X-Task-Secret": Config.TASKS_SECRET},
             "body": base64.b64encode(json.dumps({"id": search_id}).encode()).decode(),
         },

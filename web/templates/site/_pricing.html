@@ -4,8 +4,8 @@
 </div>
 <div class="plans">
   {% for p in plans %}
-  <article class="plan{% if p.id == 'pro' %} plan-featured{% endif %}" data-plan="{{ p.id }}">
-    {% if p.id == 'pro' %}<p class="plan-flag">Best for full-time freelancers</p>{% endif %}
+  <article class="plan{% if p.id == 'solo' %} plan-featured{% endif %}" data-plan="{{ p.id }}">
+    {% if p.id == 'solo' %}<p class="plan-flag">Best value</p>{% endif %}
     <h3 class="plan-name">{{ p.name }}</h3>
     <p class="plan-tag">{{ p.tagline }}</p>
     <p class="plan-price">
@@ -23,7 +23,7 @@
     {% if p.id != 'free' and not config.billing_enabled() %}
     <span class="btn btn-block btn-line" aria-disabled="true">Coming soon</span>
     {% else %}
-    <a class="btn btn-block {% if p.id == 'pro' %}btn-accent{% elif p.id == 'free' %}btn-line{% else %}btn-ink{% endif %}"
+    <a class="btn btn-block {% if p.id == 'solo' %}btn-accent{% elif p.id == 'free' %}btn-line{% else %}btn-ink{% endif %}"
        href="{{ '/app' if (user and p.id == 'free') else ('/signup' if p.id == 'free' else dest) }}"
        {% if p.id != 'free' %}data-plan-link="{{ p.id }}" data-base="{{ '/app#billing' if user else '/signup' }}"{% endif %}>
       {% if p.id == 'free' %}Start free{% else %}Choose {{ p.name }}{% endif %}</a>
@@ -34,5 +34,5 @@
   </article>
   {% endfor %}
 </div>
-{% if not config.billing_enabled() %}<p class="plans-note early"><b>Early access:</b> paid plans open soon. Want Pro free while we're starting out? Email <a href="mailto:{{ legal.email }}">{{ legal.email }}</a>.</p>{% endif %}
+{% if not config.billing_enabled() %}<p class="plans-note early"><b>Early access:</b> paid plans open soon. Want Solo free while we're starting out? Email <a href="mailto:{{ legal.email }}">{{ legal.email }}</a>.</p>{% endif %}
 <p class="plans-note">Prices in Indian rupees, plus GST where applicable. A lead is a new business saved with its website check and message. Repeat searches and duplicates are free.</p>

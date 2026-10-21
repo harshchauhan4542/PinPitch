@@ -59,7 +59,9 @@ class Config:
     JOB_MODE = _str("JOB_MODE", "thread")
     JOB_TIME_BUDGET = _int("JOB_TIME_BUDGET", 1500)  # seconds one run may take before it hands off
     TASKS_SECRET = _str("TASKS_SECRET")
-    CLOUD_TASKS_QUEUE = _str("CLOUD_TASKS_QUEUE")  # projects/P/locations/L/queues/Q
+    CLOUD_TASKS_QUEUE = _str("CLOUD_TASKS_QUEUE")
+    # Where Cloud Tasks sends job requests: the Cloud Run URL itself, not a proxy in front of it.
+    TASKS_URL = _str("TASKS_URL", APP_URL).rstrip("/")  # projects/P/locations/L/queues/Q
 
     # Email: resend | smtp | console
     MAIL_PROVIDER = _str("MAIL_PROVIDER", "console")
@@ -76,7 +78,7 @@ class Config:
     RAZORPAY_WEBHOOK_SECRET = _str("RAZORPAY_WEBHOOK_SECRET")
     RAZORPAY_PLAN_IDS = {
         (plan, interval): _str(f"RAZORPAY_PLAN_{plan.upper()}_{interval.upper()}")
-        for plan in ("solo", "pro", "business") for interval in ("monthly", "yearly")
+        for plan in ("solo",) for interval in ("monthly", "yearly")
     }
 
     ADMIN_EMAILS = _list("ADMIN_EMAILS")

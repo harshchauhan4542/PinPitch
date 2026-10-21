@@ -5,7 +5,7 @@
     python manage.py recover                         restart searches interrupted by a restart
     python manage.py search you@example.com "dentists" 3 --areas "Bhiwani, Haryana"
                                                      run one search for a user's workspace and save an Excel file
-    python manage.py set-plan you@example.com pro    give a workspace a plan without billing
+    python manage.py set-plan you@example.com solo   give a workspace a plan without billing
 """
 import argparse
 import sys

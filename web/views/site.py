@@ -1,5 +1,5 @@
 """Public website: landing page, pricing, legal pages, plus the app shell."""
-from flask import Blueprint, render_template, send_from_directory
+from flask import Blueprint, render_template
 
 from .. import plans
 from ..config import Config
@@ -18,7 +18,7 @@ FAQ = [
     ("How does it know a website has problems?",
      "It opens each business's website and checks for things an owner would care about: no website at all, only a "
      "Facebook or Justdial page, a broken or parked site, no mobile layout, no HTTPS, an old copyright year, no "
-     "WhatsApp button, and more. Pro and Business plans also get Google's mobile speed score."),
+     "WhatsApp button, and more. The Solo plan also gets Google's mobile speed score."),
     ("Will the messages sound like a bot?",
      "They're written to sound like one person writing to one business: short, polite, and based only on true facts "
      "about that business. Every message is yours to edit before you send it. They can be written in English, Hindi "
@@ -119,9 +119,3 @@ def sitemap():
     urls = "".join(f"<url><loc>{Config.APP_URL}{p}</loc></url>" for p in pages)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
     return xml, 200, {"Content-Type": "application/xml"}
-
-
-@bp.get("/favicon.svg")
-def favicon():
-    from flask import current_app
-    return send_from_directory(current_app.static_folder, "favicon.svg", max_age=86400)

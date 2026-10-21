@@ -1215,7 +1215,7 @@
       else if (!b.billing_enabled) btn = `<button class="btn btn-line btn-block" type="button" disabled>Coming soon</button>`;
       else if (!b.can_manage) btn = `<button class="btn btn-line btn-block" type="button" disabled>Ask the owner</button>`;
       else {
-        const up = ["free", "solo", "pro", "business"].indexOf(p.id) > ["free", "solo", "pro", "business"].indexOf(cur.id);
+        const up = ["free", "solo"].indexOf(p.id) > ["free", "solo"].indexOf(cur.id);
         btn = `<button class="btn ${up ? "btn-ink" : "btn-line"} btn-block" type="button" data-choose="${p.id}">${up ? "Upgrade" : "Switch"} to ${esc(p.name)}</button>`;
       }
       return `<article class="card app-plan ${isCur ? "current" : ""} ${wantPlan === p.id ? "current" : ""}">
@@ -1226,7 +1226,7 @@
     $("#view-billing").innerHTML = `
       <h1 class="display view-title">Plan and billing</h1>
       <p class="view-sub">Usage resets on ${esc(u.resets_on)}. Repeat searches and duplicates are never counted.</p>
-      ${!b.billing_enabled ? `<div class="banner info" style="margin:0 0 16px"><p><b>Early access:</b> paid plans open soon. Want Pro free while we're starting out? Email <a href="mailto:${esc(state.me.contact || "")}">${esc(state.me.contact || "us")}</a>.</p></div>` : ""}
+      ${!b.billing_enabled ? `<div class="banner info" style="margin:0 0 16px"><p><b>Early access:</b> paid plans open soon. Want Solo free while we're starting out? Email <a href="mailto:${esc(state.me.contact || "")}">${esc(state.me.contact || "us")}</a>.</p></div>` : ""}
       ${b.billing_enabled && wantPlan && wantPlan !== cur.id && b.can_manage ? `<div class="banner info" style="margin:0 0 16px"><p>You picked the <b>${esc(wantPlan)}</b> plan (${esc(iv)}). Continue to payment when you're ready.</p>
         <button class="btn btn-ink btn-small" type="button" data-choose="${esc(wantPlan)}">Continue to payment</button></div>` : ""}
       <div class="stack">
