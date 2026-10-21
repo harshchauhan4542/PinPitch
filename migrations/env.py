@@ -21,6 +21,11 @@ def run_migrations_offline():
 
 def run_migrations_online():
     with engine.connect() as connection:
+        if connection.dialect.name == "postgresql":
+            # Several containers may start at once: only one migrates, the others wait for it.
+            from sqlalchemy import text
+            connection.execute(text("SELECT pg_advisory_lock(7272026)"))
+            connection.commit()
         context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True,
                           compare_type=True)
         with context.begin_transaction():

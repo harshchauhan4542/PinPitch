@@ -52,7 +52,7 @@ class Workspace(Base):
     __tablename__ = "workspaces"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
-    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL", use_alter=True), nullable=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_workspaces_owner_id_users"), nullable=True)
     plan: Mapped[str] = mapped_column(String(20), default="free")
     plan_interval: Mapped[str] = mapped_column(String(10), default="monthly")
     comped: Mapped[bool] = mapped_column(Boolean, default=False)  # plan given by an admin, not billed

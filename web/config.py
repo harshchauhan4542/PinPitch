@@ -8,16 +8,22 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 
+def _str(name, default=""):
+    """Empty values count as unset, so a blank line in .env never overrides a default."""
+    v = os.environ.get(name, "").strip()
+    return v or default
+
+
 def _bool(name, default=False):
-    v = os.environ.get(name)
-    if v is None:
+    v = os.environ.get(name, "").strip()
+    if not v:
         return default
-    return v.strip().lower() in ("1", "true", "yes", "on")
+    return v.lower() in ("1", "true", "yes", "on")
 
 
 def _int(name, default):
     try:
-        return int(os.environ.get(name, default))
+        return int(os.environ.get(name, "").strip() or default)
     except (TypeError, ValueError):
         return default
 
@@ -27,21 +33,21 @@ def _list(name):
 
 
 class Config:
-    ENV = os.environ.get("APP_ENV", "development")  # development | production | test
+    ENV = _str("APP_ENV", "development")  # development | production | test
     IS_PROD = ENV == "production"
 
-    BRAND = os.environ.get("BRAND_NAME", "Outreach Engine")
-    APP_URL = os.environ.get("APP_URL", "http://127.0.0.1:5050").rstrip("/")
-    SECRET_KEY = os.environ.get("SECRET_KEY", "")
-    DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{(ROOT / 'data' / 'saas.db').as_posix()}")
-    TIMEZONE = os.environ.get("APP_TIMEZONE", "Asia/Kolkata")
+    BRAND = _str("BRAND_NAME", "Outreach Engine")
+    APP_URL = _str("APP_URL", "http://127.0.0.1:5050").rstrip("/")
+    SECRET_KEY = _str("SECRET_KEY")
+    DATABASE_URL = _str("DATABASE_URL", f"sqlite:///{(ROOT / 'data' / 'saas.db').as_posix()}")
+    TIMEZONE = _str("APP_TIMEZONE", "Asia/Kolkata")
 
     # Platform API keys: the platform pays for Google and Gemini usage.
-    GOOGLE_PLACES_KEY = os.environ.get("GOOGLE_PLACES_KEY", "")
-    GEMINI_KEY = os.environ.get("GEMINI_KEY", "")
-    PAGESPEED_KEY = os.environ.get("PAGESPEED_KEY", "") or GOOGLE_PLACES_KEY
-    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemma-4-26b-a4b-it")
-    GEMINI_FALLBACK_MODELS = [m.strip() for m in os.environ.get(
+    GOOGLE_PLACES_KEY = _str("GOOGLE_PLACES_KEY")
+    GEMINI_KEY = _str("GEMINI_KEY")
+    PAGESPEED_KEY = _str("PAGESPEED_KEY") or GOOGLE_PLACES_KEY
+    GEMINI_MODEL = _str("GEMINI_MODEL", "gemma-4-26b-a4b-it")
+    GEMINI_FALLBACK_MODELS = [m.strip() for m in _str(
         "GEMINI_FALLBACK_MODELS", "gemini-flash-latest,gemini-flash-lite-latest").split(",") if m.strip()]
     GEMINI_DELAY_SECONDS = _int("GEMINI_DELAY_SECONDS", 2)
 
@@ -50,26 +56,26 @@ class Config:
     PLATFORM_MONTHLY_PLACES_CAP = _int("PLATFORM_MONTHLY_PLACES_CAP", 900)
 
     # Background jobs: thread (local dev), cloudtasks (Cloud Run), worker (separate `python manage.py worker`)
-    JOB_MODE = os.environ.get("JOB_MODE", "thread")
+    JOB_MODE = _str("JOB_MODE", "thread")
     JOB_TIME_BUDGET = _int("JOB_TIME_BUDGET", 1500)  # seconds one run may take before it hands off
-    TASKS_SECRET = os.environ.get("TASKS_SECRET", "")
-    CLOUD_TASKS_QUEUE = os.environ.get("CLOUD_TASKS_QUEUE", "")  # projects/P/locations/L/queues/Q
+    TASKS_SECRET = _str("TASKS_SECRET")
+    CLOUD_TASKS_QUEUE = _str("CLOUD_TASKS_QUEUE")  # projects/P/locations/L/queues/Q
 
     # Email: resend | smtp | console
-    MAIL_PROVIDER = os.environ.get("MAIL_PROVIDER", "console")
-    MAIL_FROM = os.environ.get("MAIL_FROM", "Outreach Engine <hello@example.com>")
-    RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
-    SMTP_HOST = os.environ.get("SMTP_HOST", "")
+    MAIL_PROVIDER = _str("MAIL_PROVIDER", "console")
+    MAIL_FROM = _str("MAIL_FROM", "Outreach Engine <hello@example.com>")
+    RESEND_API_KEY = _str("RESEND_API_KEY")
+    SMTP_HOST = _str("SMTP_HOST")
     SMTP_PORT = _int("SMTP_PORT", 587)
-    SMTP_USER = os.environ.get("SMTP_USER", "")
-    SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+    SMTP_USER = _str("SMTP_USER")
+    SMTP_PASSWORD = _str("SMTP_PASSWORD")
 
     # Razorpay subscriptions
-    RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
-    RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
-    RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
+    RAZORPAY_KEY_ID = _str("RAZORPAY_KEY_ID")
+    RAZORPAY_KEY_SECRET = _str("RAZORPAY_KEY_SECRET")
+    RAZORPAY_WEBHOOK_SECRET = _str("RAZORPAY_WEBHOOK_SECRET")
     RAZORPAY_PLAN_IDS = {
-        (plan, interval): os.environ.get(f"RAZORPAY_PLAN_{plan.upper()}_{interval.upper()}", "")
+        (plan, interval): _str(f"RAZORPAY_PLAN_{plan.upper()}_{interval.upper()}")
         for plan in ("solo", "pro", "agency") for interval in ("monthly", "yearly")
     }
 
@@ -77,18 +83,18 @@ class Config:
     REQUIRE_EMAIL_VERIFICATION = _bool("REQUIRE_EMAIL_VERIFICATION", True)
 
     # Business details shown on legal pages and invoices
-    LEGAL_NAME = os.environ.get("LEGAL_NAME", "Your Legal Name or Company")
-    CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "support@example.com")
-    CONTACT_ADDRESS = os.environ.get("CONTACT_ADDRESS", "Your registered address, City, State, PIN, India")
-    GRIEVANCE_OFFICER = os.environ.get("GRIEVANCE_OFFICER", "")
+    LEGAL_NAME = _str("LEGAL_NAME", "Your Legal Name or Company")
+    CONTACT_EMAIL = _str("CONTACT_EMAIL", "support@example.com")
+    CONTACT_ADDRESS = _str("CONTACT_ADDRESS", "Your registered address, City, State, PIN, India")
+    GRIEVANCE_OFFICER = _str("GRIEVANCE_OFFICER")
 
     # Maps: tiles and place lookup. Swap for a paid provider when traffic grows.
-    MAP_TILE_URL = os.environ.get("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
-    MAP_ATTRIBUTION = os.environ.get(
+    MAP_TILE_URL = _str("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+    MAP_ATTRIBUTION = _str(
         "MAP_ATTRIBUTION", '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
 
     TRUST_PROXY = _bool("TRUST_PROXY", IS_PROD)  # behind Cloud Run / Cloudflare / Caddy
-    LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+    LOG_LEVEL = _str("LOG_LEVEL", "INFO")
 
     @classmethod
     def billing_enabled(cls):
