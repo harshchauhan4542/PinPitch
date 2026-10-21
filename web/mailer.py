@@ -1,4 +1,4 @@
-"""Account emails: confirm email, welcome, password reset, password changed.
+"""Account emails: email confirmation code, welcome, password reset code, password changed.
 
 MAIL_PROVIDER=smtp     any SMTP server (Gmail with an app password, Zoho, Brevo...)
 MAIL_PROVIDER=resend   Resend HTTP API (needs your own domain)
@@ -28,7 +28,7 @@ def _context(user, **extra):
     return {
         "brand": Config.BRAND, "app_url": Config.APP_URL, "app_host": urlparse(Config.APP_URL).netloc,
         "contact": Config.CONTACT_EMAIL, "name": (user.name or "").split(" ")[0] or "there", "email": user.email,
-        "free_leads": plans.get("free").leads, "button_url": "", "button_text": "", **extra,
+        "free_leads": plans.get("free").leads, "button_url": "", "button_text": "", "code": "", **extra,
     }
 
 
@@ -90,10 +90,10 @@ def _send_template(user, template, subject, **extra):
     return send(user.email, subject, html, _text_version(html))
 
 
-def verify_email(user, url):
-    return _send_template(user, "verify", f"Confirm your email for {Config.BRAND}",
-                          heading="Confirm your email", preheader="One click and you're ready to find your first leads.",
-                          button_url=url, button_text="Confirm my email")
+def verify_code(user, code):
+    return _send_template(user, "verify", f"{code} is your {Config.BRAND} code",
+                          heading="Confirm your email", preheader=f"Your code is {code}. It works for 10 minutes.",
+                          code=code)
 
 
 def welcome(user):
@@ -102,10 +102,10 @@ def welcome(user):
                           button_url=f"{Config.APP_URL}/app#welcome", button_text=f"Open {Config.BRAND}")
 
 
-def reset_password(user, url):
-    return _send_template(user, "reset", f"Reset your {Config.BRAND} password",
-                          heading="Reset your password", preheader="This link works for 1 hour.",
-                          button_url=url, button_text="Choose a new password")
+def reset_code(user, code):
+    return _send_template(user, "reset", f"{code} is your {Config.BRAND} password reset code",
+                          heading="Reset your password", preheader=f"Your code is {code}. It works for 10 minutes.",
+                          code=code)
 
 
 def password_changed(user):

@@ -1,11 +1,20 @@
 {% extends "auth/layout.html" %}
-{% block title %}Choose a new password · {{ brand }}{% endblock %}
+{% block title %}Reset your password · {{ brand }}{% endblock %}
 {% block card %}
-<h1 class="display auth-title">Choose a new password</h1>
-<p class="auth-sub">You'll be signed out on every other device.</p>
-<form method="post" action="/reset/{{ token }}" novalidate>
+<h1 class="display auth-title">Enter your code</h1>
+<p class="auth-sub">If an account exists for <strong>{{ email }}</strong>, we've emailed it a 6-digit code. It works for {{ minutes }} minutes.</p>
+<form method="post" action="/reset" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="field"><label for="password">New password</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" autofocus><p class="field-help">At least 8 characters.</p></div>
-  <button class="btn btn-ink btn-big btn-block" type="submit">Save and sign in</button>
+  <div class="field"><label for="code">Code</label>
+    <input class="code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" required autofocus placeholder="000000"></div>
+  <div class="field"><label for="password">New password</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+    <p class="field-help">At least 8 characters. You'll be signed out on your other devices.</p></div>
+  <button class="btn btn-ink btn-big btn-block" type="submit">Save new password</button>
 </form>
+<div class="code-help">
+  <form method="post" action="/reset/resend"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <span>Didn't get it? Check Spam, or</span> <button class="btn-text" type="submit">send a new code</button></form>
+  <p><a href="/forgot">Use a different email</a> · <a href="/login">Back to sign in</a></p>
+</div>
 {% endblock %}

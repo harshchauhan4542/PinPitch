@@ -17,7 +17,7 @@ from .. import mailer
 from ..config import Config
 from ..database import db, utcnow
 from ..models import User
-from ..security import client_ip, current_user, limited, login_user
+from ..security import client_ip, current_user, home_for, limited, login_user
 from .auth import create_account, safe_next
 
 log = logging.getLogger("google")
@@ -62,7 +62,7 @@ def start():
     if not enabled():
         abort(404)
     if current_user():
-        return redirect("/app")
+        return redirect(home_for(current_user()))
     if limited(f"google-start:{client_ip()}", 30, 600):
         return _fail("Too many sign-in attempts. Wait a few minutes and try again.")
     verifier = secrets.token_urlsafe(48)
@@ -115,7 +115,9 @@ def callback():
         user.email_verified_at = utcnow()
     db.commit()
     login_user(user)
+    home = home_for(user, saved.get("next"))
     if new:
         mailer.welcome(user)
-        return redirect("/app#welcome")
-    return redirect(saved.get("next") or "/app")
+        if home == "/app":
+            return redirect("/app#welcome")
+    return redirect(home)

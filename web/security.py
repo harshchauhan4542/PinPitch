@@ -1,4 +1,4 @@
-"""Sessions, CSRF, rate limits, tokens and security headers."""
+"""Sessions, who-goes-where, email codes (OTP), CSRF, rate limits and security headers."""
 import hashlib
 import hmac
 import secrets
@@ -47,40 +47,54 @@ def burn_time(pw):
     check_password_hash(DUMMY_HASH, pw or "")
 
 
-# ---------- one-time tokens ----------
+# ---------- one-time email codes (OTP) ----------
 
-def _digest(token):
-    return hashlib.sha256(token.encode()).hexdigest()
+CODE_MINUTES = 10
+CODE_MAX_ATTEMPTS = 5
+CODE_RESEND_SECONDS = 60
 
 
-def make_token(user, purpose, hours):
-    token = secrets.token_urlsafe(32)
+def _code_digest(user_id, purpose, code):
+    from flask import current_app
+    key = (current_app.secret_key or "").encode()
+    return hmac.new(key, f"{user_id}:{purpose}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def issue_code(user, purpose):
+    """Create a fresh 6-digit code (replacing any earlier unused one) and return it."""
+    code = f"{secrets.randbelow(1_000_000):06d}"
     db.execute(delete(Token).where(Token.user_id == user.id, Token.purpose == purpose, Token.used_at.is_(None)))
-    db.add(Token(user_id=user.id, purpose=purpose, token_hash=_digest(token),
-                 expires_at=utcnow() + timedelta(hours=hours)))
+    db.add(Token(user_id=user.id, purpose=purpose, token_hash=_code_digest(user.id, purpose, code), attempts=0,
+                 expires_at=utcnow() + timedelta(minutes=CODE_MINUTES)))
     db.commit()
-    return token
+    return code
 
 
-def use_token(token, purpose):
-    """Return the user for a valid, unused, unexpired token and mark it used."""
-    if not token or len(token) > 100:
-        return None
-    row = db.query(Token).filter_by(token_hash=_digest(token), purpose=purpose).one_or_none()
-    if not row or row.used_at or row.expires_at < utcnow():
-        return None
+def seconds_until_resend(user, purpose):
+    row = db.query(Token).filter_by(user_id=user.id, purpose=purpose, used_at=None).order_by(Token.id.desc()).first()
+    if not row:
+        return 0
+    waited = (utcnow() - row.created_at).total_seconds()
+    return max(0, int(CODE_RESEND_SECONDS - waited))
+
+
+def check_code(user, purpose, code):
+    """Returns "ok", "wrong", "expired" or "locked". A correct code works once."""
+    row = db.query(Token).filter_by(user_id=user.id, purpose=purpose, used_at=None).order_by(Token.id.desc()).first()
+    if not row:
+        return "expired"
+    if row.attempts >= CODE_MAX_ATTEMPTS:
+        return "locked"
+    if row.expires_at < utcnow():
+        return "expired"
+    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    if len(code) != 6 or not hmac.compare_digest(row.token_hash, _code_digest(user.id, purpose, code)):
+        row.attempts += 1
+        db.commit()
+        return "locked" if row.attempts >= CODE_MAX_ATTEMPTS else "wrong"
     row.used_at = utcnow()
     db.commit()
-    return db.get(User, row.user_id)
-
-
-def peek_token(token, purpose):
-    if not token or len(token) > 100:
-        return None
-    row = db.query(Token).filter_by(token_hash=_digest(token), purpose=purpose).one_or_none()
-    if not row or row.used_at or row.expires_at < utcnow():
-        return None
-    return row
+    return "ok"
 
 
 # ---------- login session ----------
@@ -94,7 +108,19 @@ def login_user(user):
     user.last_login_at = utcnow()
     user.failed_logins = 0
     user.locked_until = None
+    apply_plan_grant(user)
     db.commit()
+
+
+def apply_plan_grant(user):
+    """Give the plan listed for this email in PLAN_GRANTS (to test paid features without paying)."""
+    plan = Config.PLAN_GRANTS.get(user.email.lower())
+    if not plan:
+        return
+    from . import plans
+    ws = db.get(Workspace, user.current_workspace_id) if user.current_workspace_id else None
+    if ws and plan in plans.PLANS and ws.plan != plan:
+        ws.plan, ws.comped = plan, plan != "free"
 
 
 def logout_user():
@@ -154,8 +180,29 @@ def _restore_workspace(user):
     return m
 
 
+# ---------- who goes where ----------
+
+def is_admin_email(user):
+    return bool(user) and user.email.lower() in Config.ADMIN_EMAILS
+
+
 def is_admin(user):
-    return bool(user) and user.email.lower() in Config.ADMIN_EMAILS and user.email_verified_at is not None
+    return is_admin_email(user) and user.email_verified_at is not None
+
+
+def needs_verification(user):
+    return bool(user) and Config.REQUIRE_EMAIL_VERIFICATION and user.email_verified_at is None
+
+
+def home_for(user, next_url=None):
+    """Where a signed-in person belongs: confirm email first, then the admin panel or the app."""
+    if needs_verification(user):
+        return "/verify-email"
+    if is_admin_email(user):
+        return "/admin/"
+    if next_url and not next_url.startswith(("/admin", "/verify-email", "/login", "/signup", "/signout", "/reset")):
+        return next_url
+    return "/app"
 
 
 def login_required(view):
@@ -170,9 +217,20 @@ def login_required(view):
 
 
 def workspace_required(view):
+    """The app itself: signed in, email confirmed, and not the admin-only account."""
     @wraps(view)
     @login_required
     def wrapper(*a, **kw):
+        user = current_user()
+        api = request.path.startswith("/api/")
+        if needs_verification(user):
+            if api:
+                return jsonify({"error": "Confirm your email first.", "verify": True, "redirect": "/verify-email"}), 403
+            return redirect("/verify-email")
+        if is_admin_email(user):
+            if api:
+                return jsonify({"error": "The admin account can only use the admin panel.", "redirect": "/admin/"}), 403
+            return redirect("/admin/")
         ws, _ = current_workspace()
         if not ws:
             return jsonify({"error": "No workspace found for your account."}), 403
@@ -196,14 +254,11 @@ def admin_required(view):
     @login_required
     def wrapper(*a, **kw):
         user = current_user()
+        if needs_verification(user):
+            return redirect("/verify-email")
         if not is_admin(user):
             from flask import render_template
-            if user.email.lower() in Config.ADMIN_EMAILS:
-                body = (f"You're signed in as the admin email {user.email}, but it isn't confirmed yet. "
-                        "Open the confirmation email we sent you (check Spam too), or resend it from the app.")
-                return render_template("auth/message.html", title="Confirm your email first", body=body,
-                                       action=("Go to the app", "/app")), 403
-            body = (f"You're signed in as {user.email}, which isn't an admin account. "
+            body = (f"You're signed in as {user.email}, which isn't the admin account. "
                     "Sign out and sign in with the admin email to open this page.")
             return render_template("auth/message.html", title="Admins only", body=body,
                                    action=("Go to the app", "/app")), 403

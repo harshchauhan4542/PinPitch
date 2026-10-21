@@ -41,6 +41,14 @@ from web.database import Base  # noqa: E402
 SENT_MAIL = []
 
 
+def last_code(email):
+    """The 6-digit code in the most recent email sent to this address."""
+    for to, subject, html, text in reversed(SENT_MAIL):
+        if to == email and subject[:6].isdigit():
+            return subject[:6]
+    raise AssertionError(f"no code emailed to {email}")
+
+
 @pytest.fixture()
 def app(tmp_path, monkeypatch):
     url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
@@ -88,11 +96,21 @@ class Client:
     def json(self, method, path, body=None):
         return self.c.open(path, method=method, json=body, headers={"X-CSRF-Token": self.csrf})
 
-    def signup(self, email, name="Test User", password="correct-horse-9"):
+    def signup(self, email, name="Test User", password="correct-horse-9", confirm=True):
         r = self.form("/signup", {"name": name, "email": email, "password": password, "terms": "1"})
-        assert r.status_code == 302, r.data[:400]
-        self.page("/app")
+        assert r.status_code == 302 and r.headers["Location"] == "/verify-email", r.data[:400]
+        if confirm:
+            r = self.enter_code(email)
+            assert r.status_code == 302, r.data[:400]
+            self.page("/admin/" if r.headers["Location"].startswith("/admin") else "/app")
+        else:
+            self.page("/verify-email")
         return r
+
+    def enter_code(self, email, path="/verify-email", **extra):
+        code = last_code(email)
+        self.page(path)
+        return self.c.post(path, data={"code": code, "csrf_token": self.csrf, **extra})
 
     def verify(self):
         from web.database import db

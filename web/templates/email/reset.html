@@ -1,6 +1,7 @@
 {% extends "email/base.html" %}
 {% block body %}
 <p style="margin:0 0 12px;font-size:15.5px;line-height:1.65;color:#3F4048">Hi {{ name }},</p>
-<p style="margin:0;font-size:15.5px;line-height:1.65;color:#3F4048">We received a request to reset the password for your {{ brand }} account. Choose a new password using the button below.</p>
+<p style="margin:0 0 20px;font-size:15.5px;line-height:1.65;color:#3F4048">We received a request to reset your {{ brand }} password. Enter this code on the reset page, together with your new password:</p>
+{% include "email/_code.html" %}
 {% endblock %}
-{% block after %}<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#6B6C75">This link works for 1 hour and can be used once. If you didn't ask for this, ignore this email: your password won't change.</p>{% endblock %}
+{% block after %}<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#6B6C75">The code works for 10 minutes and can be used once. Never share it with anyone. If you didn't ask to reset your password, ignore this email: your password won't change.</p>{% endblock %}

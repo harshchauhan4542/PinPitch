@@ -60,10 +60,10 @@ def set_plan(ws_id):
     return redirect("/admin/")
 
 
-EMAILS = {
-    "verify": ("Confirm your email", "Confirm my email", "/verify/example-token"),
+EMAILS = {  # name: (heading, button text, button path); code emails have no button
+    "verify": ("Confirm your email", "", ""),
     "welcome": ("You're all set", "Open the app", "/app#welcome"),
-    "reset": ("Reset your password", "Choose a new password", "/reset/example-token"),
+    "reset": ("Reset your password", "", ""),
     "password_changed": ("Your password was changed", "Reset my password", "/forgot"),
 }
 
@@ -79,7 +79,7 @@ def preview_email(name):
     heading, button, path = EMAILS[name]
     return render_template(f"email/{name}.html", **_context(
         current_user(), subject=heading, heading=heading, preheader="", button_text=button,
-        button_url=Config.APP_URL + path))
+        button_url=(Config.APP_URL + path) if path else "", code="482913"))
 
 
 @bp.post("/emails/test")

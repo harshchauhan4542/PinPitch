@@ -1,0 +1,18 @@
+{% extends "auth/layout.html" %}
+{% block title %}Confirm your email · {{ brand }}{% endblock %}
+{% block card %}
+<p class="step-label">Step 2 of 2</p>
+<h1 class="display auth-title">Check your email</h1>
+<p class="auth-sub">We sent a 6-digit code to <strong>{{ email }}</strong>. Enter it below to finish creating your account. It works for {{ minutes }} minutes.</p>
+<form method="post" action="/verify-email" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field"><label for="code">Code</label>
+    <input class="code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" required autofocus placeholder="000000"></div>
+  <button class="btn btn-ink btn-big btn-block" type="submit">Confirm email</button>
+</form>
+<div class="code-help">
+  <form method="post" action="/verify-email/resend"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <span>Didn't get it? Check Spam, or</span> <button class="btn-text" type="submit">send a new code</button></form>
+  <p>Wrong email? <a href="/signout">Sign out</a> and sign up again.</p>
+</div>
+{% endblock %}

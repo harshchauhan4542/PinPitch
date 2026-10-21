@@ -39,6 +39,10 @@
       throw new Error("Can't reach the server. Check your internet connection.");
     }
     const data = await res.json().catch(() => ({}));
+    if (res.status === 403 && data.redirect) {
+      location.href = data.redirect;
+      throw new Error(data.error || "Redirecting…");
+    }
     if (data.auth && (res.status === 401 || res.status === 403)) {
       location.href = `/login?next=${encodeURIComponent("/app" + location.hash)}`;
       throw new Error("Please sign in again.");
@@ -148,7 +152,7 @@
 
   async function resendVerification() {
     try {
-      const r = await api("/verify/resend", { method: "POST" });
+      const r = await api("/verify-email/resend", { method: "POST" });
       if (r.verified) { state.me.needs_verification = false; renderBanner(); return toast("Your email is already confirmed."); }
       toast("Sent. Check your inbox and spam folder.");
     } catch (e) { fail(e); }

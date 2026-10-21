@@ -7,5 +7,5 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button class="btn btn-ink btn-big btn-block" type="submit">Sign out</button>
 </form>
-<p class="auth-switch"><a href="/app">Back to the app</a></p>
+<p class="auth-switch"><a href="{{ back }}">Cancel</a></p>
 {% endblock %}

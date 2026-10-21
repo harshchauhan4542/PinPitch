@@ -32,3 +32,9 @@
 .btn-google { gap: 10px; font-weight: 600; }
 .or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--faint); font-size: 13px; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.step-label { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink); }
+.code-input { font: 600 28px/1 ui-monospace, Consolas, monospace !important; letter-spacing: 12px; text-align: center; padding: 14px 12px !important; }
+.code-help { margin-top: 20px; font-size: 14.5px; color: var(--mute); text-align: center; }
+.code-help form { display: flex; gap: 6px; justify-content: center; align-items: baseline; flex-wrap: wrap; }
+.code-help p { margin: 10px 0 0; }
+.code-help a { color: var(--ink); font-weight: 600; }

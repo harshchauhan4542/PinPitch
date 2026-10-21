@@ -1,15 +1,23 @@
-"""Sign up, sign in, email verification and password reset (server-rendered forms)."""
+"""Sign up, email code (OTP) confirmation, sign in, sign out and password reset (server-rendered pages).
+
+The flow:
+    /signup  -> account created -> 6-digit code emailed -> /verify-email -> /app (onboarding)
+    /login   -> /verify-email if the email isn't confirmed yet -> /app   (admin account -> /admin/)
+    /forgot  -> 6-digit code emailed -> /reset (code + new password) -> signed in
+    /signout -> "Sign out?" -> /login
+"""
 from datetime import timedelta
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from sqlalchemy import func, select
 
 from .. import mailer, plans
 from ..config import Config
 from ..database import db, utcnow
 from ..models import Membership, User, Workspace
-from ..security import (burn_time, check_password, client_ip, current_user, hash_password, limited,
-                        login_required, login_user, logout_user, make_token, password_problem, use_token)
+from ..security import (CODE_MINUTES, apply_plan_grant, burn_time, check_code, check_password, client_ip,
+                        current_user, hash_password, home_for, issue_code, limited, login_required, login_user,
+                        logout_user, needs_verification, password_problem, seconds_until_resend)
 
 bp = Blueprint("auth", __name__)
 
@@ -18,6 +26,11 @@ DISPOSABLE = {"mailinator.com", "guerrillamail.com", "10minutemail.com", "tempma
               "maildrop.cc", "throwawaymail.com", "fakeinbox.com", "mintemail.com", "emailondeck.com"}
 LOCK_AFTER = 8
 LOCK_FOR = timedelta(minutes=15)
+CODE_ERRORS = {
+    "wrong": "That code isn't right. Check the latest email and try again.",
+    "expired": "That code has expired. We've sent you a new one.",
+    "locked": "Too many wrong tries for that code. We've sent you a new one.",
+}
 
 
 def safe_next(target, default="/app"):
@@ -51,19 +64,22 @@ def create_account(name, email, password):
     db.flush()
     db.add(Membership(workspace_id=ws.id, user_id=user.id, role="owner"))
     user.current_workspace_id = ws.id
+    apply_plan_grant(user)
     db.commit()
     return user
 
 
-def send_verification(user):
-    token = make_token(user, "verify", hours=48)
-    return mailer.verify_email(user, f"{Config.APP_URL}/verify/{token}")
+def send_verify_code(user):
+    return mailer.verify_code(user, issue_code(user, "verify"))
 
+
+# ---------- sign up ----------
 
 @bp.route("/signup", methods=["GET", "POST"])
 def signup():
-    if current_user():
-        return redirect("/app")
+    user = current_user()
+    if user:
+        return redirect(home_for(user))
     plan = request.args.get("plan", "") if request.args.get("plan") in plans.PAID and Config.billing_enabled() else ""
     interval = request.args.get("interval", "monthly") if request.args.get("interval") in plans.INTERVALS else "monthly"
     if request.method == "GET":
@@ -80,7 +96,7 @@ def signup():
     elif not _valid_email(email):
         error = "Enter a valid email address."
     elif email.split("@")[1] in DISPOSABLE:
-        error = "Please use your real email address. We send your login links there."
+        error = "Please use your real email address. We send your sign-in codes there."
     elif not request.form.get("terms"):
         error = "Please accept the Terms and Privacy Policy to continue."
     else:
@@ -93,18 +109,76 @@ def signup():
 
     user = create_account(name, email, password)
     login_user(user)
-    if not user.email_verified_at and not send_verification(user):
-        flash("Your account is ready, but we couldn't send the confirmation email just now. "
-              "Use \"Resend link\" at the top of the page in a minute.", "error")
-    dest = "/app#billing?plan=" + plan + "&interval=" + interval if plan else "/app#welcome"
-    return redirect(dest)
+    if plan:
+        session["after_verify"] = f"/app#billing?plan={plan}&interval={interval}"
+    if needs_verification(user):
+        if not send_verify_code(user):
+            flash("We couldn't send the code just now. Press \"Send a new code\" in a minute.", "error")
+        return redirect("/verify-email")
+    return redirect(home_for(user))
 
+
+# ---------- confirm email with a code ----------
+
+@bp.route("/verify-email", methods=["GET", "POST"])
+@login_required
+def verify_email():
+    user = current_user()
+    if not needs_verification(user):
+        return redirect(home_for(user))
+    if request.method == "GET":
+        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES)
+    if limited(f"verify-try:{user.id}", 20, 3600):
+        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES,
+                               error="Too many tries. Wait a while, then ask for a new code."), 429
+    result = check_code(user, "verify", request.form.get("code"))
+    if result != "ok":
+        if result in ("expired", "locked"):
+            send_verify_code(user)
+        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES,
+                               error=CODE_ERRORS[result]), 400
+    user.email_verified_at = utcnow()
+    db.commit()
+    mailer.welcome(user)
+    flash("Email confirmed. Welcome to " + Config.BRAND + "!", "ok")
+    dest = session.pop("after_verify", None)
+    home = home_for(user)
+    return redirect(dest if dest and home == "/app" else (home + "#welcome" if home == "/app" else home))
+
+
+@bp.post("/verify-email/resend")
+@login_required
+def resend_code():
+    user = current_user()
+    api = request.headers.get("X-CSRF-Token") is not None
+    if not needs_verification(user):
+        return ({"ok": True, "verified": True} if api else redirect(home_for(user)))
+    wait = seconds_until_resend(user, "verify")
+    if wait or limited(f"verify-resend:{user.id}", 5, 3600):
+        msg = f"Please wait {wait} seconds before asking for another code." if wait else \
+            "We've sent several codes already. Check your Spam folder, or try again in an hour."
+        if api:
+            return {"error": msg}, 429
+        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES, error=msg), 429
+    if not send_verify_code(user):
+        msg = "We couldn't send the email just now. Please try again in a minute."
+        if api:
+            return {"error": msg}, 502
+        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES, error=msg), 502
+    if api:
+        return {"ok": True}
+    flash(f"New code sent to {user.email}.", "ok")
+    return redirect("/verify-email")
+
+
+# ---------- sign in / sign out ----------
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     nxt = safe_next(request.values.get("next"))
-    if current_user():
-        return redirect(nxt)
+    user = current_user()
+    if user:
+        return redirect(home_for(user, nxt))
     if request.method == "GET":
         return render_template("auth/login.html", next=nxt)
 
@@ -134,7 +208,9 @@ def login():
         return render_template("auth/login.html", error="That email and password don't match.",
                                email=email, next=nxt), 401
     login_user(user)
-    return redirect(nxt)
+    if needs_verification(user) and seconds_until_resend(user, "verify") == 0:
+        send_verify_code(user)  # they come back unconfirmed: send a fresh code
+    return redirect(home_for(user, nxt))
 
 
 @bp.get("/signin")
@@ -150,75 +226,52 @@ def logout():
     if request.method == "GET":
         if not user:
             return redirect(url_for("auth.login"))
-        return render_template("auth/signout.html", email=user.email)
+        return render_template("auth/signout.html", email=user.email, back=home_for(user))
     logout_user()
     flash("You've been signed out.", "ok")
     return redirect(url_for("auth.login"))
 
 
-@bp.get("/verify/<token>")
-def verify(token):
-    user = use_token(token, "verify")
-    if not user:
-        return render_template("auth/message.html", title="This link has expired",
-                               body="Sign in and we'll send you a fresh confirmation link.",
-                               action=("Sign in", url_for("auth.login"))), 400
-    first_time = user.email_verified_at is None
-    user.email_verified_at = user.email_verified_at or utcnow()
-    db.commit()
-    if first_time:
-        mailer.welcome(user)
-    if not current_user():
-        login_user(user)
-    flash("Email confirmed. You're ready to run your first search.", "ok")
-    return redirect("/app#find")
-
-
-@bp.post("/verify/resend")
-@login_required
-def resend_verification():
-    user = current_user()
-    if user.email_verified_at:
-        return {"ok": True, "verified": True}
-    if limited(f"verify-resend:{user.id}", 3, 3600):
-        return {"error": "We've sent a few already. Check your spam folder, or try again in an hour."}, 429
-    if not send_verification(user):
-        return {"error": "We couldn't send the email just now. Please try again in a minute."}, 502
-    return {"ok": True}
-
+# ---------- forgot password: code + new password ----------
 
 @bp.route("/forgot", methods=["GET", "POST"])
 def forgot():
     if request.method == "GET":
-        return render_template("auth/forgot.html")
+        user = current_user()
+        return render_template("auth/forgot.html", email=user.email if user else "")
     email = _email(request.form.get("email"))
-    if not limited(f"forgot-ip:{client_ip()}", 10, 3600) and not limited(f"forgot:{email}", 3, 3600):
+    if not _valid_email(email):
+        return render_template("auth/forgot.html", email=email, error="Enter the email you signed up with."), 400
+    if not limited(f"forgot-ip:{client_ip()}", 10, 3600) and not limited(f"forgot:{email}", 5, 3600):
         user = db.scalar(select(User).where(func.lower(User.email) == email))
-        if user:
-            token = make_token(user, "reset", hours=1)
-            mailer.reset_password(user, f"{Config.APP_URL}/reset/{token}")
-    # Same answer either way, so the form can't be used to find out who has an account.
-    return render_template("auth/message.html", title="Check your email",
-                           body=f"If an account exists for {email}, we've sent a link to reset its password. "
-                                "It works for 1 hour.", action=("Back to sign in", url_for("auth.login")))
+        if user and seconds_until_resend(user, "reset") == 0:
+            mailer.reset_code(user, issue_code(user, "reset"))
+    # Same next step whether or not the account exists, so this can't be used to find out who has one.
+    session["reset_email"] = email
+    return redirect(url_for("auth.reset"))
 
 
-@bp.route("/reset/<token>", methods=["GET", "POST"])
-def reset(token):
-    from ..security import peek_token
-    row = peek_token(token, "reset")
-    if not row:
-        return render_template("auth/message.html", title="This link has expired",
-                               body="Reset links work for 1 hour. Ask for a new one.",
-                               action=("Reset password", url_for("auth.forgot"))), 400
+@bp.route("/reset", methods=["GET", "POST"])
+def reset():
+    email = session.get("reset_email")
+    if not email:
+        return redirect(url_for("auth.forgot"))
     if request.method == "GET":
-        return render_template("auth/reset.html", token=token)
-    user = db.get(User, row.user_id)
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES)
+    if limited(f"reset-try:{email}", 20, 3600) or limited(f"reset-try-ip:{client_ip()}", 40, 3600):
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES,
+                               error="Too many tries. Wait a while, then ask for a new code."), 429
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
     password = request.form.get("password") or ""
-    problem = password_problem(password, user.email)
+    problem = password_problem(password, email)
     if problem:
-        return render_template("auth/reset.html", token=token, error=problem), 400
-    use_token(token, "reset")
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES, error=problem), 400
+    result = check_code(user, "reset", request.form.get("code")) if user else "wrong"
+    if result != "ok":
+        msg = CODE_ERRORS[result]
+        if result in ("expired", "locked") and user:
+            mailer.reset_code(user, issue_code(user, "reset"))
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES, error=msg), 400
     user.password_hash = hash_password(password)
     user.has_password = True
     user.session_version += 1  # sign out everywhere else
@@ -226,7 +279,24 @@ def reset(token):
     if not user.email_verified_at:
         user.email_verified_at = utcnow()  # they proved they own the inbox
     db.commit()
+    session.pop("reset_email", None)
     mailer.password_changed(user)
     login_user(user)
     flash("Password changed. You're signed in.", "ok")
-    return redirect("/app")
+    return redirect(home_for(user))
+
+
+@bp.post("/reset/resend")
+def reset_resend():
+    email = session.get("reset_email")
+    if not email:
+        return redirect(url_for("auth.forgot"))
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    wait = seconds_until_resend(user, "reset") if user else 0
+    if wait:
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES,
+                               error=f"Please wait {wait} seconds before asking for another code."), 429
+    if user and not limited(f"forgot:{email}", 5, 3600):
+        mailer.reset_code(user, issue_code(user, "reset"))
+    flash(f"If an account exists for {email}, a new code is on its way.", "ok")
+    return redirect(url_for("auth.reset"))

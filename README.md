@@ -25,6 +25,14 @@ message each owner on WhatsApp in one tap. Built for freelance web designers in 
 All limits live in `web/plans.py`. Until Razorpay is set up, Solo shows "Coming soon" and you can give it to
 users for free from `/admin`.
 
+## Accounts
+- **Sign up** → a 6-digit code is emailed → enter it → onboarding. Unconfirmed accounts can't use the app.
+- **Forgot password** → a 6-digit code is emailed → code + new password. Codes last 10 minutes and allow 5 tries.
+- **Continue with Google** appears when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set (no code needed).
+- **Admin:** accounts in `ADMIN_EMAILS` only see `/admin` (users, plans, usage, Google spend, email previews).
+- **Testers:** `PLAN_GRANTS=email:solo` gives that account Solo for free.
+- Every query is scoped to the signed-in user's workspace: no user can see another's data.
+
 ## Project layout
 ```
 engine/            Business logic: Google Places search, website audit, message writing, scoring, Excel export

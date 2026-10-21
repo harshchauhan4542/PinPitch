@@ -13,8 +13,8 @@
 {% block body %}
 <div class="admin">
   <div class="ov-head">
-    <div><a class="logo" href="/app">{% include "_logo.html" %}</a></div>
-    <a class="btn btn-line" href="/app">Back to app</a>
+    <div><a class="logo" href="/">{% include "_logo.html" %}</a><p style="margin:6px 0 0">Admin panel · signed in as {{ user.email }}</p></div>
+    <div class="row-actions"><a class="btn btn-line" href="/" target="_blank">View website</a><a class="btn btn-ink" href="/signout">Sign out</a></div>
   </div>
   {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<p class="notice notice-{{ 'ok' if cat == 'ok' else 'error' }}">{{ m }}</p>{% endfor %}{% endwith %}
   <section class="card" style="padding:16px 18px;margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">

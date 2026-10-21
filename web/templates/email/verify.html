@@ -1,6 +1,7 @@
 {% extends "email/base.html" %}
 {% block body %}
 <p style="margin:0 0 12px;font-size:15.5px;line-height:1.65;color:#3F4048">Hi {{ name }},</p>
-<p style="margin:0;font-size:15.5px;line-height:1.65;color:#3F4048">Welcome to {{ brand }}. Please confirm this is your email address, so you can start finding businesses that need a website.</p>
+<p style="margin:0 0 20px;font-size:15.5px;line-height:1.65;color:#3F4048">Welcome to {{ brand }}. Enter this code on the sign-up page to confirm your email:</p>
+{% include "email/_code.html" %}
 {% endblock %}
-{% block after %}<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#6B6C75">This link works for 48 hours. If you didn't create a {{ brand }} account, you can ignore this email.</p>{% endblock %}
+{% block after %}<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#6B6C75">The code works for 10 minutes. Never share it with anyone: {{ brand }} will never ask you for it. If you didn't sign up, ignore this email.</p>{% endblock %}

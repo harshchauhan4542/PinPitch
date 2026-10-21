@@ -3,7 +3,7 @@ from flask import Blueprint, render_template
 
 from .. import plans
 from ..config import Config
-from ..security import current_user, current_workspace, login_required
+from ..security import current_user, current_workspace, workspace_required
 
 bp = Blueprint("site", __name__)
 
@@ -102,7 +102,7 @@ def contact():
 
 
 @bp.get("/app")
-@login_required
+@workspace_required
 def app_shell():
     ws, role = current_workspace()
     return render_template("app/app.html", workspace=ws, role=role)

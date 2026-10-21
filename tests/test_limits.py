@@ -13,7 +13,7 @@ def _search(c, wanted=3, **kw):
 
 
 def test_unverified_users_cannot_search(client, mock_google):
-    client.signup("a@example.com")
+    client.signup("a@example.com", confirm=False)
     r = _search(client)
     assert r.status_code == 403 and r.json["verify"] is True
     assert mock_google["calls"] == 0

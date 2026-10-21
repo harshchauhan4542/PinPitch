@@ -1,6 +1,7 @@
 {% extends "auth/layout.html" %}
 {% block title %}Create your account · {{ brand }}{% endblock %}
 {% block card %}
+<p class="step-label">Step 1 of 2</p>
 <h1 class="display auth-title">Create your account</h1>
 <p class="auth-sub">{% if plan %}You'll pick up the {{ plan|capitalize }} plan right after this.{% else %}Free plan: 20 new leads every month. No card needed.{% endif %}</p>
 {% if google_login %}{% with or_text = "sign up with email", next = None %}{% include "auth/_google.html" %}{% endwith %}

@@ -81,7 +81,11 @@ class Config:
         for plan in ("solo",) for interval in ("monthly", "yearly")
     }
 
+    # These accounts can ONLY use the admin panel (they can't run searches or use the app).
     ADMIN_EMAILS = _list("ADMIN_EMAILS")
+    # Plans given for free to specific emails, applied when the account is created or signs in.
+    # Format: "a@example.com:solo,b@example.com:solo"
+    PLAN_GRANTS = dict(x.split(":", 1) for x in _list("PLAN_GRANTS") if ":" in x)
 
     # "Continue with Google" (Google Cloud > Google Auth Platform > Clients). Empty = button hidden.
     GOOGLE_CLIENT_ID = _str("GOOGLE_CLIENT_ID")

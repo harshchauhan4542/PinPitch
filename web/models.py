@@ -79,11 +79,12 @@ class Membership(Base):
 
 
 class Token(Base):
-    """One-time tokens for email verification and password reset. Only the hash is stored."""
+    """One-time email codes (OTP) for confirming an email and resetting a password. Only a keyed hash is stored."""
     __tablename__ = "tokens"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     purpose: Mapped[str] = mapped_column(String(20))  # verify | reset
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # wrong guesses so far
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at = mapped_column(UTCDateTime, default=utcnow)
     expires_at = mapped_column(UTCDateTime)
