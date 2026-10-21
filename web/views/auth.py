@@ -38,6 +38,23 @@ def _valid_email(email):
     return bool(local) and "." in domain and " " not in email and len(domain) > 3
 
 
+def create_account(name, email, password):
+    """New user with their own private workspace. password=None for Google-only accounts."""
+    import secrets as _secrets
+    user = User(email=email, name=name[:120], signup_ip=client_ip(), has_password=password is not None,
+                password_hash=hash_password(password if password is not None else _secrets.token_urlsafe(32)))
+    db.add(user)
+    db.flush()
+    first = name.split(" ")[0]
+    ws = Workspace(name=f"{first}'s workspace", owner_id=user.id, plan="free", settings={"my_name": name[:80]})
+    db.add(ws)
+    db.flush()
+    db.add(Membership(workspace_id=ws.id, user_id=user.id, role="owner"))
+    user.current_workspace_id = ws.id
+    db.commit()
+    return user
+
+
 def send_verification(user):
     token = make_token(user, "verify", hours=48)
     return mailer.verify_email(user, f"{Config.APP_URL}/verify/{token}")
@@ -74,17 +91,7 @@ def signup():
         return render_template("auth/signup.html", error=error, name=name, email=email, plan=plan,
                                interval=interval), 400
 
-    user = User(email=email, name=name, password_hash=hash_password(password), signup_ip=client_ip())
-    db.add(user)
-    db.flush()
-    first = name.split(" ")[0]
-    ws = Workspace(name=f"{first}'s workspace", owner_id=user.id, plan="free",
-                   settings={"my_name": name})
-    db.add(ws)
-    db.flush()
-    db.add(Membership(workspace_id=ws.id, user_id=user.id, role="owner"))
-    user.current_workspace_id = ws.id
-    db.commit()
+    user = create_account(name, email, password)
     login_user(user)
     if not user.email_verified_at and not send_verification(user):
         flash("Your account is ready, but we couldn't send the confirmation email just now. "
@@ -113,6 +120,10 @@ def login():
                                      "Reset your password if you've forgotten it."), 429
     if not user:
         burn_time(password)
+    if user and not user.has_password:
+        return render_template("auth/login.html", email=email, next=nxt,
+                               error="This account signs in with Google. Use \"Continue with Google\", or set a "
+                                     "password with \"Forgot it?\"."), 401
     if not user or not check_password(user, password):
         if user:
             user.failed_logins += 1
@@ -126,10 +137,23 @@ def login():
     return redirect(nxt)
 
 
-@bp.post("/logout")
+@bp.get("/signin")
+def signin_alias():
+    return redirect(url_for("auth.login", **request.args))
+
+
+@bp.route("/logout", methods=["GET", "POST"])
+@bp.route("/signout", methods=["GET", "POST"])
 def logout():
+    """GET shows a "Sign out?" page; POST (with the CSRF token) signs out."""
+    user = current_user()
+    if request.method == "GET":
+        if not user:
+            return redirect(url_for("auth.login"))
+        return render_template("auth/signout.html", email=user.email)
     logout_user()
-    return redirect("/")
+    flash("You've been signed out.", "ok")
+    return redirect(url_for("auth.login"))
 
 
 @bp.get("/verify/<token>")
@@ -196,6 +220,7 @@ def reset(token):
         return render_template("auth/reset.html", token=token, error=problem), 400
     use_token(token, "reset")
     user.password_hash = hash_password(password)
+    user.has_password = True
     user.session_version += 1  # sign out everywhere else
     user.failed_logins, user.locked_until = 0, None
     if not user.email_verified_at:

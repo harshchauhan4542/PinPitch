@@ -40,7 +40,8 @@ FAQ = [
 @bp.app_context_processor
 def inject():
     user = current_user()
-    return {"brand": Config.BRAND, "user": user, "legal": {
+    from .google_auth import enabled as google_enabled
+    return {"brand": Config.BRAND, "user": user, "google_login": google_enabled(), "legal": {
         "name": Config.LEGAL_NAME, "email": Config.CONTACT_EMAIL, "address": Config.CONTACT_ADDRESS,
         "grievance": Config.GRIEVANCE_OFFICER or Config.LEGAL_NAME,
     }}

@@ -3,6 +3,7 @@
 {% block card %}
 <h1 class="display auth-title">Welcome back</h1>
 <p class="auth-sub">Sign in to pick up where you left off.</p>
+{% with or_text = "sign in with email" %}{% include "auth/_google.html" %}{% endwith %}
 <form method="post" action="/login" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ next or '/app' }}">

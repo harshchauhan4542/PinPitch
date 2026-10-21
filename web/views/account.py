@@ -64,8 +64,11 @@ def delete_account():
     """Delete the user, and every workspace they own (with its leads, searches and subscription)."""
     user = current_user()
     body = request.get_json(silent=True) or {}
-    if not check_password(user, body.get("password")):
-        return fail("Your password is wrong.", 403)
+    if user.has_password:
+        if not check_password(user, body.get("password")):
+            return fail("Your password is wrong.", 403)
+    elif str(body.get("password") or "").strip().lower() != user.email.lower():
+        return fail("Type your email address to confirm.", 403)
     owned = db.scalars(select(Workspace).where(Workspace.owner_id == user.id)).all()
     for ws in owned:
         sub = billing.live_subscription(ws.id)

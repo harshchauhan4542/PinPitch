@@ -13,6 +13,7 @@
     </nav>
     <div class="nav-cta">
       {% if user %}
+        <a class="btn btn-ghost nav-login" href="/signout">Sign out</a>
         <a class="btn btn-ink" href="/app">Open app</a>
       {% else %}
         <a class="btn btn-ghost nav-login" href="/login">Sign in</a>

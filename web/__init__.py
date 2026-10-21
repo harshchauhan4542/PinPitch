@@ -77,7 +77,8 @@ def create_app(testing=False):
     from .database import create_all, db
     from .views import account, admin, api, auth, internal, site
 
-    for bp in (site.bp, auth.bp, api.bp, account.bp, billing.bp, internal.bp, admin.bp):
+    from .views import google_auth
+    for bp in (site.bp, auth.bp, google_auth.bp, api.bp, account.bp, billing.bp, internal.bp, admin.bp):
         app.register_blueprint(bp)
 
     app.jinja_env.globals.update(csrf_token=security.csrf_token, version=VERSION, config=Config)
@@ -117,8 +118,8 @@ def create_app(testing=False):
             return jsonify({"error": msg}), 500
         return render_template("site/error.html", code=500, message=msg), 500
 
-    if testing or not Config.IS_PROD:
-        create_all()  # production uses `python manage.py migrate`
+    if testing:
+        create_all()  # tests start from an empty database; real databases use migrations (manage.py migrate)
     if Config.JOB_MODE == "thread" and not testing:
         from . import jobs
         import threading

@@ -1321,7 +1321,12 @@
             <input class="input" id="acct-name-in" value="${esc(u.name)}" maxlength="120" placeholder="Your name"><button class="btn btn-line" type="submit">Save name</button></form>
           <p class="field-help" style="margin-top:12px">Email: ${esc(u.email)} ${u.verified ? `<span class="pill pill-ok">Confirmed</span>` : `<span class="pill pill-warn">Not confirmed</span> <button class="btn-text" type="button" id="acct-resend">Resend link</button>`}</p>
         </section>
-        <section class="card set-group" style="padding-bottom:20px"><h2>Password</h2>
+        ${u.google ? `<section class="card set-group" style="padding-bottom:20px"><h2>Google sign-in</h2>
+          <p class="set-help" style="margin-top:-6px">Connected. You can sign in with "Continue with Google" using ${esc(u.email)}.</p></section>` : ""}
+        ${u.has_password ? "" : `<section class="card set-group" style="padding-bottom:20px"><h2>Password</h2>
+          <p class="set-help" style="margin-top:-6px">You sign in with Google. To also sign in with email and password, set one using a link we email you.</p>
+          <a class="btn btn-line" href="/forgot">Set a password</a></section>`}
+        <section class="card set-group" style="padding-bottom:20px" ${u.has_password ? "" : "hidden"}><h2>Password</h2>
           <form id="pw-form" class="field-grid">
             <div class="field"><label for="pw-current">Current password</label><input id="pw-current" type="password" autocomplete="current-password" required></div>
             <div class="field"><label for="pw-new">New password</label><input id="pw-new" type="password" autocomplete="new-password" minlength="8" required></div>
@@ -1337,7 +1342,7 @@
         <section class="card set-group danger-zone" style="padding-bottom:20px"><h2>Delete account</h2>
           <p class="set-help" style="margin-top:-6px">Deletes your account, all your leads and campaigns, and cancels any paid plan. This can't be undone. Download your leads first if you want to keep them.</p>
           <form class="inline-form" id="delete-form" style="margin-top:0"><label class="sr-only" for="del-pw">Password</label>
-            <input class="input" id="del-pw" type="password" placeholder="Your password to confirm" autocomplete="current-password" required>
+            <input class="input" id="del-pw" type="${u.has_password ? "password" : "email"}" placeholder="${u.has_password ? "Your password to confirm" : "Type your email to confirm"}" autocomplete="${u.has_password ? "current-password" : "off"}" required>
             <button class="btn btn-danger-solid" type="submit">Delete my account</button></form>
         </section>
       </div>`;

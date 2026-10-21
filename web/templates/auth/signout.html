@@ -1,0 +1,11 @@
+{% extends "auth/layout.html" %}
+{% block title %}Sign out · {{ brand }}{% endblock %}
+{% block card %}
+<h1 class="display auth-title">Sign out?</h1>
+<p class="auth-sub">You're signed in as <strong>{{ email }}</strong>.</p>
+<form method="post" action="/signout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-ink btn-big btn-block" type="submit">Sign out</button>
+</form>
+<p class="auth-switch"><a href="/app">Back to the app</a></p>
+{% endblock %}

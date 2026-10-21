@@ -20,6 +20,8 @@ def main():
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")
     args = parser.parse_args()
 
+    from manage import migrate
+    migrate()  # bring the local database up to date before starting
     app = create_app()
     url = f"http://127.0.0.1:{args.port}"
     print(f"\n  Pinpitch is running at {url}\n  Press Ctrl+C to stop it.\n")

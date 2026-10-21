@@ -6,6 +6,7 @@
 <title>{% block title %}{{ brand }}{% endblock %}</title>
 <meta name="description" content="{% block description %}Find local businesses that need a website, see exactly what's wrong with their current one, and message each owner on WhatsApp in one tap.{% endblock %}">
 <meta name="theme-color" content="#FAF9F6">
+{% if config.GOOGLE_SITE_VERIFICATION %}<meta name="google-site-verification" content="{{ config.GOOGLE_SITE_VERIFICATION }}">{% endif %}
 <meta property="og:title" content="{{ self.title() }}">
 <meta property="og:description" content="{{ self.description() }}">
 <meta property="og:type" content="website">

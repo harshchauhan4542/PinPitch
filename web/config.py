@@ -82,6 +82,12 @@ class Config:
     }
 
     ADMIN_EMAILS = _list("ADMIN_EMAILS")
+
+    # "Continue with Google" (Google Cloud > Google Auth Platform > Clients). Empty = button hidden.
+    GOOGLE_CLIENT_ID = _str("GOOGLE_CLIENT_ID")
+    GOOGLE_CLIENT_SECRET = _str("GOOGLE_CLIENT_SECRET")
+    # Google Search Console "HTML tag" verification code, to prove you own the site's address.
+    GOOGLE_SITE_VERIFICATION = _str("GOOGLE_SITE_VERIFICATION")
     REQUIRE_EMAIL_VERIFICATION = _bool("REQUIRE_EMAIL_VERIFICATION", True)
 
     # Business details shown on legal pages and invoices

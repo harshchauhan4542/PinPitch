@@ -35,6 +35,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120), default="")
     password_hash: Mapped[str] = mapped_column(String(255))
+    has_password: Mapped[bool] = mapped_column(Boolean, default=True)  # False for Google-only accounts
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)  # Google account id
     email_verified_at = mapped_column(UTCDateTime, nullable=True)
     session_version: Mapped[int] = mapped_column(Integer, default=1)  # bump to sign out everywhere
     current_workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True)

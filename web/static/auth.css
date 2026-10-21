@@ -29,3 +29,6 @@
   .auth-main { padding: 20px 16px; }
   .auth-title { font-size: 34px; }
 }
+.btn-google { gap: 10px; font-weight: 600; }
+.or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--faint); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }

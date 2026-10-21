@@ -68,7 +68,7 @@ def me():
         Membership, Membership.workspace_id == Workspace.id).where(Membership.user_id == user.id)).all()
     return jsonify({
         "user": {"id": user.id, "name": user.name, "email": user.email, "verified": user.email_verified_at is not None,
-                 "admin": is_admin(user)},
+                 "admin": is_admin(user), "has_password": user.has_password, "google": bool(user.google_sub)},
         "workspace": {"id": ws.id, "name": ws.name, "role": role, "onboarded": ws.onboarded},
         "workspaces": [{"id": i, "name": n, "role": r} for i, n, r in spaces],
         "plan": plans.as_dict(repo.plan),
