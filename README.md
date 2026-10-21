@@ -1,6 +1,6 @@
-# Outreach Engine
+# Pinpitch
 
-A SaaS for freelance web designers and small agencies: find local businesses on Google Maps, check each
+A SaaS for freelance web designers and small studios: find local businesses on Google Maps, check each
 website for real problems, get a short, honest WhatsApp message for each owner, and send it in one tap.
 Sending stays manual (wa.me links), which keeps users' WhatsApp numbers safe.
 
@@ -9,8 +9,8 @@ Sending stays manual (wa.me links), which keeps users' WhatsApp numbers safe.
 | Part | Where |
 |---|---|
 | Website: landing page, pricing, legal pages | `web/templates/site/`, `web/static/site.css` |
-| Sign up, sign in, email verification, password reset, invites | `web/views/auth.py` |
-| Dashboard: overview, find, campaigns, leads, send, settings, team, billing, account | `web/templates/app/app.html`, `web/static/app.js` |
+| Sign up, sign in, email verification, password reset | `web/views/auth.py` |
+| Dashboard: overview, find, campaigns, leads, send, settings, billing, account | `web/templates/app/app.html`, `web/static/app.js` |
 | JSON API (every query scoped to the user's workspace) | `web/views/api.py`, `web/repo.py` |
 | Plans and limits (single source of truth) | `web/plans.py` |
 | Razorpay subscriptions and webhooks | `web/billing.py` |
@@ -36,7 +36,7 @@ Locally, emails aren't sent. The verification link is printed in the terminal, s
 .venv\Scripts\python -m pytest tests -q
 ```
 
-The 62 tests mock Google, so they make no real API calls. They cover workspace isolation, plan limits,
+The 60 tests mock Google, so they make no real API calls. They cover workspace isolation, plan limits,
 billing signatures and webhooks, resumable jobs, auth flows, and the private-address and Excel-formula
 protections. To run them against Postgres, set `TEST_DATABASE_URL=postgresql://...`.
 

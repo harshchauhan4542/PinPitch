@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from .. import plans
 from ..config import Config
 from ..database import db
-from ..models import Lead, Membership, Search, Subscription, User, Usage, Workspace
+from ..models import Lead, Search, Subscription, User, Usage, Workspace
 from ..repo import month_key, platform_usage
 from ..security import admin_required
 
@@ -26,7 +26,6 @@ def index():
         Usage.period == month, Usage.metric == "leads")).all())
     lookups = dict(db.execute(select(Usage.workspace_id, Usage.count).where(
         Usage.period == month, Usage.metric == "places")).all())
-    members = dict(db.execute(select(Membership.workspace_id, func.count()).group_by(Membership.workspace_id)).all())
     by_plan = dict(db.execute(select(Workspace.plan, func.count()).group_by(Workspace.plan)).all())
     mrr = sum(plans.get(p).price_monthly * n for p, n in db.execute(
         select(Subscription.plan, func.count()).where(Subscription.status == "active", Subscription.interval == "monthly")
@@ -44,7 +43,7 @@ def index():
         "gemini_month": platform_usage(db, "gemini"),
         "by_plan": by_plan, "mrr": mrr,
     }
-    return render_template("admin/index.html", rows=rows, used=used, lookups=lookups, members=members,
+    return render_template("admin/index.html", rows=rows, used=used, lookups=lookups,
                            stats=stats, plans=plans.PLANS, q=q, month=month)
 
 

@@ -320,7 +320,7 @@ a.tile:hover { border-color: var(--line-2); }
 .side-rules ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; }
 .side-rules li { margin-bottom: 6px; }
 
-/* ---------- settings, team, billing, account ---------- */
+/* ---------- settings, billing, account ---------- */
 .settings { max-width: 860px; display: flex; flex-direction: column; gap: 16px; }
 .set-group { padding: 24px 26px 10px; }
 .set-group h2 { font: 500 21px/1.2 var(--display); margin: 0 0 16px; }

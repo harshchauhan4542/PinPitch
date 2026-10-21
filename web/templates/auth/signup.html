@@ -2,7 +2,7 @@
 {% block title %}Create your account · {{ brand }}{% endblock %}
 {% block card %}
 <h1 class="display auth-title">Create your account</h1>
-<p class="auth-sub">{% if plan %}You'll pick up the {{ plan|capitalize }} plan right after this.{% else %}Free plan: 30 new leads every month. No card needed.{% endif %}</p>
+<p class="auth-sub">{% if plan %}You'll pick up the {{ plan|capitalize }} plan right after this.{% else %}Free plan: 20 new leads every month. No card needed.{% endif %}</p>
 <form method="post" action="/signup{% if plan %}?plan={{ plan }}&interval={{ interval }}{% endif %}" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field"><label for="name">Your name</label><input id="name" name="name" autocomplete="name" required maxlength="120" value="{{ name or '' }}" placeholder="Riya Sharma"><p class="field-help">It goes into the messages you send.</p></div>

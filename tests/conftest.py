@@ -24,7 +24,7 @@ os.environ.update({
     "RAZORPAY_WEBHOOK_SECRET": "whsec_test",
     "RAZORPAY_PLAN_SOLO_MONTHLY": "plan_solo_m",
     "RAZORPAY_PLAN_PRO_MONTHLY": "plan_pro_m",
-    "RAZORPAY_PLAN_AGENCY_MONTHLY": "plan_agency_m",
+    "RAZORPAY_PLAN_BUSINESS_MONTHLY": "plan_business_m",
     "ADMIN_EMAILS": "admin@example.com",
     "PLATFORM_MONTHLY_PLACES_CAP": "900",
 })
@@ -36,8 +36,8 @@ for k in ("GOOGLE_PLACES_KEY", "GEMINI_KEY", "MAIL_PROVIDER", "JOB_MODE", "RAZOR
     setattr(Config, k, os.environ[k])
 Config.ADMIN_EMAILS = ["admin@example.com"]
 Config.RAZORPAY_PLAN_IDS = {("solo", "monthly"): "plan_solo_m", ("pro", "monthly"): "plan_pro_m",
-                            ("agency", "monthly"): "plan_agency_m", ("solo", "yearly"): "", ("pro", "yearly"): "",
-                            ("agency", "yearly"): ""}
+                            ("business", "monthly"): "plan_business_m", ("solo", "yearly"): "", ("pro", "yearly"): "",
+                            ("business", "yearly"): ""}
 
 from web import create_app, database  # noqa: E402
 from web.database import Base  # noqa: E402

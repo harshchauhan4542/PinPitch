@@ -1,14 +1,14 @@
-"""Sign up, sign in, email verification, password reset and invite acceptance (server-rendered forms)."""
+"""Sign up, sign in, email verification and password reset (server-rendered forms)."""
 from datetime import timedelta
 
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy import func, select
 
 from .. import mailer, plans
 from ..config import Config
 from ..database import db, utcnow
-from ..models import Invite, Membership, User, Workspace
-from ..security import (burn_time, check_password, client_ip, current_user, hash_invite, hash_password, limited,
+from ..models import Membership, User, Workspace
+from ..security import (burn_time, check_password, client_ip, current_user, hash_password, limited,
                         login_required, login_user, logout_user, make_token, password_problem, use_token)
 
 bp = Blueprint("auth", __name__)
@@ -41,23 +41,6 @@ def _valid_email(email):
 def send_verification(user):
     token = make_token(user, "verify", hours=48)
     mailer.verify_email(user.email, f"{Config.APP_URL}/verify/{token}")
-
-
-def _accept_invite(user, token):
-    """Add the user to the inviting workspace if the invite is valid and addressed to them."""
-    inv = db.scalar(select(Invite).where(Invite.token_hash == hash_invite(token)))
-    if not inv or inv.accepted_at or inv.expires_at < utcnow():
-        return "This invite has expired or was already used. Ask for a new one."
-    if inv.email != user.email:
-        return f"This invite was sent to {inv.email}. Sign in with that email to accept it."
-    if not db.query(Membership).filter_by(workspace_id=inv.workspace_id, user_id=user.id).first():
-        db.add(Membership(workspace_id=inv.workspace_id, user_id=user.id, role="member"))
-    inv.accepted_at = utcnow()
-    user.current_workspace_id = inv.workspace_id
-    if not user.email_verified_at:
-        user.email_verified_at = utcnow()  # they opened a link sent to this address
-    db.commit()
-    return None
 
 
 @bp.route("/signup", methods=["GET", "POST"])
@@ -102,12 +85,7 @@ def signup():
     db.add(Membership(workspace_id=ws.id, user_id=user.id, role="owner"))
     user.current_workspace_id = ws.id
     db.commit()
-    invite_token = session.pop("invite", None)  # read before login_user() clears the session
     login_user(user)
-    if invite_token:
-        msg = _accept_invite(user, invite_token)
-        if msg:
-            flash(msg, "error")
     if not user.email_verified_at:
         send_verification(user)
     dest = "/app#billing?plan=" + plan + "&interval=" + interval if plan else "/app#welcome"
@@ -143,13 +121,7 @@ def login():
             db.commit()
         return render_template("auth/login.html", error="That email and password don't match.",
                                email=email, next=nxt), 401
-    invite_token = session.pop("invite", None)  # read before login_user() clears the session
     login_user(user)
-    if invite_token:
-        msg = _accept_invite(user, invite_token)
-        if msg:
-            flash(msg, "error")
-        return redirect("/app")
     return redirect(nxt)
 
 
@@ -227,24 +199,3 @@ def reset(token):
     login_user(user)
     flash("Password changed. You're signed in.", "ok")
     return redirect("/app")
-
-
-@bp.get("/invite/<token>")
-def invite(token):
-    inv = db.scalar(select(Invite).where(Invite.token_hash == hash_invite(token)))
-    if not inv or inv.accepted_at or inv.expires_at < utcnow():
-        return render_template("auth/message.html", title="This invite has expired",
-                               body="Invites work for 7 days. Ask the workspace owner to send a new one.",
-                               action=("Go to homepage", "/")), 400
-    ws = db.get(Workspace, inv.workspace_id)
-    user = current_user()
-    if user:
-        msg = _accept_invite(user, token)
-        if msg:
-            return render_template("auth/message.html", title="Can't accept this invite", body=msg,
-                                   action=("Open the app", "/app")), 400
-        flash(f"You've joined {ws.name}.", "ok")
-        return redirect("/app")
-    session["invite"] = token
-    exists = db.scalar(select(User.id).where(func.lower(User.email) == inv.email))
-    return render_template("auth/invite.html", workspace=ws.name, email=inv.email, exists=bool(exists))

@@ -1,4 +1,4 @@
-"""Transactional email: verification, password reset, team invites.
+"""Transactional email: verification and password reset.
 
 MAIL_PROVIDER=resend   Resend HTTP API (free tier: 3,000 emails a month)
 MAIL_PROVIDER=smtp     any SMTP server (Brevo, Zoho, Gmail app password)
@@ -81,10 +81,3 @@ def reset_password(to, url):
     send_async(to, f"Reset your {Config.BRAND} password", _layout(title, intro, "Choose a new password", url,
                "This link works for 1 hour. If you didn't ask for this, ignore this email."),
                f"{intro}\n\n{url}\n\nThis link works for 1 hour. If you didn't ask for this, ignore this email.")
-
-
-def invite(to, inviter, workspace_name, url):
-    title = f"Join {workspace_name}"
-    intro = f"{inviter} invited you to their workspace on {Config.BRAND}, so you can find and message leads together."
-    send_async(to, f"{inviter} invited you to {Config.BRAND}", _layout(title, intro, "Accept invite", url,
-               "This invite works for 7 days."), f"{intro}\n\n{url}\n\nThis invite works for 7 days.")

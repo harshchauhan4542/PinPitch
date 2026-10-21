@@ -24,16 +24,16 @@ def test_free_plan_caps_per_search_and_per_month(client, mock_google):
     client.verify()
     mock_google["results"] = fake_places(20)
     r = _search(client, wanted=200)
-    assert r.json["wanted"] == 15 and "15 per search" in r.json["note"]
+    assert r.json["wanted"] == 10 and "10 per search" in r.json["note"]
     jobs.run(r.json["id"])
-    assert client.json("GET", "/api/me").json["usage"]["leads_used"] == 15
+    assert client.json("GET", "/api/me").json["usage"]["leads_used"] == 10
 
     mock_google["results"] = fake_places(20, prefix="q", phone_start=9811100000)
     r = _search(client, wanted=40, category="cafes")
-    assert r.json["wanted"] == 15
+    assert r.json["wanted"] == 10
     jobs.run(r.json["id"])
     usage = client.json("GET", "/api/me").json["usage"]
-    assert usage["leads_used"] == 30 and usage["leads_limit"] == 30
+    assert usage["leads_used"] == 20 and usage["leads_limit"] == 20
 
     r = _search(client, category="salons")
     assert r.status_code == 402 and r.json["upgrade"] is True
@@ -51,7 +51,7 @@ def test_monthly_google_lookup_cap_per_workspace(client, mock_google):
     client.verify()
     ws = db.query(Workspace).one()
     from web.models import Usage
-    db.add(Usage(workspace_id=ws.id, period=month_key(), metric="places", count=12))
+    db.add(Usage(workspace_id=ws.id, period=month_key(), metric="places", count=8))
     db.commit()
     sid = _search(client).json["id"]
     jobs.run(sid)
@@ -100,7 +100,7 @@ def test_rewrite_limit(client, mock_google, monkeypatch):
     monkeypatch.setattr(drafter, "draft_message", lambda lead, s, use_gemini=True: ("Hello", "ai:test", ""))
     ws = db.query(Workspace).one()
     from web.models import Usage
-    db.add(Usage(workspace_id=ws.id, period=month_key(), metric="rewrites", count=30))
+    db.add(Usage(workspace_id=ws.id, period=month_key(), metric="rewrites", count=20))
     db.commit()
     r = client.json("POST", f"/api/leads/{lead_id}/redraft")
     assert r.status_code == 402

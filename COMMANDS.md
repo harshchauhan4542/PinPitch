@@ -1,4 +1,4 @@
-# Outreach Engine: commands
+# Pinpitch: commands
 
 Run these in PowerShell.
 

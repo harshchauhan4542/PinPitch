@@ -27,11 +27,11 @@
   <section class="card" style="overflow-x:auto">
     <form method="get" class="inline-form" style="padding:14px 16px;margin:0"><input class="input" name="q" value="{{ q }}" placeholder="Search by email or workspace"><button class="btn btn-line" type="submit">Search</button></form>
     <table>
-      <thead><tr><th>Workspace</th><th>Owner</th><th>Members</th><th>Plan</th><th>Leads ({{ month }})</th><th>Lookups</th><th>Created</th><th>Set plan</th></tr></thead>
+      <thead><tr><th>Workspace</th><th>Owner</th><th>Plan</th><th>Leads ({{ month }})</th><th>Lookups</th><th>Created</th><th>Set plan</th></tr></thead>
       <tbody>
       {% for ws, email in rows %}
         <tr>
-          <td>{{ ws.name }}</td><td>{{ email or "—" }}</td><td>{{ members.get(ws.id, 0) }}</td>
+          <td>{{ ws.name }}</td><td>{{ email or "—" }}</td>
           <td>{{ plans[ws.plan].name if ws.plan in plans else ws.plan }}{% if ws.comped %} <span class="pill">comped</span>{% endif %}</td>
           <td>{{ used.get(ws.id, 0) }} / {{ plans[ws.plan].leads if ws.plan in plans else "?" }}</td>
           <td>{{ lookups.get(ws.id, 0) }}</td>
@@ -41,7 +41,7 @@
             <select name="plan" aria-label="Plan">{% for k, p in plans.items() %}<option value="{{ k }}" {% if k == ws.plan %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
             <button class="btn btn-small btn-line" type="submit">Set</button></form></td>
         </tr>
-      {% else %}<tr><td colspan="8" class="muted">No workspaces yet.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="7" class="muted">No workspaces yet.</td></tr>{% endfor %}
       </tbody>
     </table>
   </section>

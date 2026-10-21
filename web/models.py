@@ -76,18 +76,6 @@ class Membership(Base):
     workspace = relationship("Workspace", back_populates="memberships")
 
 
-class Invite(Base):
-    __tablename__ = "invites"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
-    email: Mapped[str] = mapped_column(String(254))
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    invited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at = mapped_column(UTCDateTime, default=utcnow)
-    expires_at = mapped_column(UTCDateTime)
-    accepted_at = mapped_column(UTCDateTime, nullable=True)
-
-
 class Token(Base):
     """One-time tokens for email verification and password reset. Only the hash is stored."""
     __tablename__ = "tokens"

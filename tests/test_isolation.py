@@ -68,33 +68,3 @@ def test_cancel_only_affects_own_searches(make_client, mock_google):
     assert b.json("POST", "/api/searches/cancel", {}).json["cancelled"] is False
     jobs.run(sid)
     assert a.json("GET", f"/api/searches/{sid}").json["status"] == "done"
-
-
-def test_team_member_shares_workspace_but_not_billing(make_client, mock_google):
-    from conftest import SENT_MAIL
-    from web.database import db
-    from web.models import Workspace
-
-    owner, mate = make_client(), make_client()
-    owner.signup("owner@example.com")
-    ws = db.query(Workspace).one()
-    ws.plan = "agency"
-    db.commit()
-    assert owner.json("POST", "/api/team/invite", {"email": "mate@example.com"}).status_code == 200
-    import re
-    token = re.search(r"/invite/(\S+)", SENT_MAIL[-1][3]).group(1)
-    mate.page(f"/invite/{token}")
-    mate.signup("mate@example.com")
-    me = mate.json("GET", "/api/me").json
-    assert me["workspace"]["id"] == ws.id and me["workspace"]["role"] == "member"
-    assert me["user"]["verified"] is True  # accepted a link sent to their inbox
-    assert len(me["workspaces"]) == 2  # their own + the shared one
-    assert mate.json("POST", "/api/billing/checkout", {"plan": "pro"}).status_code == 403
-    assert mate.json("POST", "/api/team/invite", {"email": "x@example.com"}).status_code == 403
-    assert mate.json("DELETE", f"/api/team/members/{me['user']['id']}").status_code == 200  # can leave
-
-
-def test_invite_respects_seats(client):
-    client.signup("owner@example.com")
-    r = client.json("POST", "/api/team/invite", {"email": "mate@example.com"})
-    assert r.status_code == 402  # Free has 1 seat

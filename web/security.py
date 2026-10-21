@@ -83,10 +83,6 @@ def peek_token(token, purpose):
     return row
 
 
-def hash_invite(token):
-    return _digest(token)
-
-
 # ---------- login session ----------
 
 def login_user(user):

@@ -57,7 +57,7 @@ def test_checkout_verify_and_plan_activation(client, rzp):
     assert ok.status_code == 200
     db.remove()
     assert db.query(Workspace).one().plan == "solo"
-    assert client.json("GET", "/api/me").json["plan"]["leads"] == 300
+    assert client.json("GET", "/api/me").json["plan"]["leads"] == 120
 
 
 def test_unknown_or_yearly_unconfigured_plans_are_refused(client, rzp):
@@ -110,7 +110,7 @@ def test_upgrade_existing_subscription_and_cancel(client, rzp):
 def test_comped_plans_survive_webhooks(client, rzp):
     client.signup("a@example.com")
     ws = db.query(Workspace).one()
-    ws.plan, ws.comped = "agency", True
+    ws.plan, ws.comped = "business", True
     db.commit()
     billing.sync_workspace_plan(ws)
-    assert ws.plan == "agency"
+    assert ws.plan == "business"

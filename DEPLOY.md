@@ -1,4 +1,4 @@
-# Deploying Outreach Engine
+# Deploying Pinpitch
 
 Two supported setups. Both run the same Docker image.
 
@@ -83,10 +83,10 @@ gcloud run deploy outreach --source . --region=$REGION --service-account=$SA \
   --min-instances=0 --max-instances=3 \
   --set-env-vars=APP_ENV=production,APP_URL=https://yourdomain.com,JOB_MODE=cloudtasks,TRUST_PROXY=1,\
 CLOUD_TASKS_QUEUE=projects/YOUR_PROJECT_ID/locations/$REGION/queues/searches,MAIL_PROVIDER=resend,\
-MAIL_FROM="Outreach Engine <hello@yourdomain.com>",ADMIN_EMAILS=you@example.com,\
+MAIL_FROM="Pinpitch <hello@yourdomain.com>",ADMIN_EMAILS=you@example.com,\
 RAZORPAY_KEY_ID=rzp_live_xxx,RAZORPAY_PLAN_SOLO_MONTHLY=plan_xxx,RAZORPAY_PLAN_SOLO_YEARLY=plan_xxx,\
-RAZORPAY_PLAN_PRO_MONTHLY=plan_xxx,RAZORPAY_PLAN_PRO_YEARLY=plan_xxx,RAZORPAY_PLAN_AGENCY_MONTHLY=plan_xxx,\
-RAZORPAY_PLAN_AGENCY_YEARLY=plan_xxx,LEGAL_NAME="Your Name",CONTACT_EMAIL=support@yourdomain.com,\
+RAZORPAY_PLAN_PRO_MONTHLY=plan_xxx,RAZORPAY_PLAN_PRO_YEARLY=plan_xxx,RAZORPAY_PLAN_BUSINESS_MONTHLY=plan_xxx,\
+RAZORPAY_PLAN_BUSINESS_YEARLY=plan_xxx,LEGAL_NAME="Your Name",CONTACT_EMAIL=support@yourdomain.com,\
 CONTACT_ADDRESS="Your address",GRIEVANCE_OFFICER="Your Name" \
   --set-secrets=DATABASE_URL=DATABASE_URL:latest,SECRET_KEY=SECRET_KEY:latest,TASKS_SECRET=TASKS_SECRET:latest,\
 GOOGLE_PLACES_KEY=GOOGLE_PLACES_KEY:latest,GEMINI_KEY=GEMINI_KEY:latest,RESEND_API_KEY=RESEND_API_KEY:latest,\
@@ -145,9 +145,9 @@ Back up nightly with `deploy/backup.sh` from cron, and copy the backups off the 
 
    | Plan | Monthly | Yearly |
    |---|---|---|
-   | Solo | ₹699 (period monthly, interval 1) | ₹6,990 (period yearly, interval 1) |
-   | Pro | ₹1,799 | ₹17,990 |
-   | Agency | ₹4,499 | ₹44,990 |
+   | Solo | ₹149 (period monthly, interval 1) | ₹1,490 (period yearly, interval 1) |
+   | Pro | ₹399 | ₹3,990 |
+   | Business | ₹999 | ₹9,990 |
 
    Copy each `plan_...` id into the matching `RAZORPAY_PLAN_*` variable.
 3. **Settings > Webhooks:** URL `https://yourdomain.com/billing/webhook`. Choose a secret (put the same value

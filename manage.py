@@ -85,7 +85,7 @@ def set_plan(email, plan):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Outreach Engine admin commands")
+    p = argparse.ArgumentParser(description="Pinpitch admin commands")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate")
     sub.add_parser("worker")

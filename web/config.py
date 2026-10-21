@@ -36,7 +36,7 @@ class Config:
     ENV = _str("APP_ENV", "development")  # development | production | test
     IS_PROD = ENV == "production"
 
-    BRAND = _str("BRAND_NAME", "Outreach Engine")
+    BRAND = _str("BRAND_NAME", "Pinpitch")
     APP_URL = _str("APP_URL", "http://127.0.0.1:5050").rstrip("/")
     SECRET_KEY = _str("SECRET_KEY")
     DATABASE_URL = _str("DATABASE_URL", f"sqlite:///{(ROOT / 'data' / 'saas.db').as_posix()}")
@@ -63,7 +63,7 @@ class Config:
 
     # Email: resend | smtp | console
     MAIL_PROVIDER = _str("MAIL_PROVIDER", "console")
-    MAIL_FROM = _str("MAIL_FROM", "Outreach Engine <hello@example.com>")
+    MAIL_FROM = _str("MAIL_FROM", "Pinpitch <hello@example.com>")
     RESEND_API_KEY = _str("RESEND_API_KEY")
     SMTP_HOST = _str("SMTP_HOST")
     SMTP_PORT = _int("SMTP_PORT", 587)
@@ -76,7 +76,7 @@ class Config:
     RAZORPAY_WEBHOOK_SECRET = _str("RAZORPAY_WEBHOOK_SECRET")
     RAZORPAY_PLAN_IDS = {
         (plan, interval): _str(f"RAZORPAY_PLAN_{plan.upper()}_{interval.upper()}")
-        for plan in ("solo", "pro", "agency") for interval in ("monthly", "yearly")
+        for plan in ("solo", "pro", "business") for interval in ("monthly", "yearly")
     }
 
     ADMIN_EMAILS = _list("ADMIN_EMAILS")

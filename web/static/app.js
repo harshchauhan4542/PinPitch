@@ -1,4 +1,4 @@
-/* Outreach Engine dashboard. Vanilla JS, no build step. */
+/* Pinpitch dashboard. Vanilla JS, no build step. */
 (() => {
   "use strict";
 
@@ -13,7 +13,7 @@
   const STATUS = { new: "Not contacted", sent: "Sent", followed_up: "Followed up", replied: "Replied", won: "Won", no: "Not interested", skipped: "Skipped" };
   const IDEAS = ["real estate agents", "dentists", "clinics", "salons", "gyms", "restaurants", "cafes", "bakeries", "coaching classes",
     "boutiques", "interior designers", "CA firms", "photographers", "hotels", "pet shops", "opticians", "yoga studios", "car repair"];
-  const VIEWS = ["overview", "welcome", "find", "campaigns", "leads", "send", "settings", "team", "billing", "account"];
+  const VIEWS = ["overview", "welcome", "find", "campaigns", "leads", "send", "settings", "billing", "account"];
 
   const state = {
     me: null, status: null, settings: null,
@@ -113,24 +113,12 @@
     if (src === "edited") return "Edited by you";
     return src;
   }
-  const isOwner = () => state.me?.workspace.role === "owner";
 
   // ---------- shell: sidebar, usage, banner ----------
 
   function renderShell() {
     const me = state.me;
     $("#acct-name").textContent = me.user.name || me.user.email;
-    const ws = $("#ws-switch");
-    if (me.workspaces.length > 1) {
-      ws.innerHTML = `<label class="sr-only" for="ws-select">Workspace</label><select id="ws-select">${me.workspaces.map((w) =>
-        `<option value="${w.id}" ${w.id === me.workspace.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>`;
-      $("#ws-select").addEventListener("change", async (e) => {
-        try { await api("/api/workspaces/switch", { method: "POST", body: { id: Number(e.target.value) } }); location.hash = "#overview"; location.reload(); }
-        catch (err) { fail(err); }
-      });
-    } else {
-      ws.innerHTML = `<span class="ws-name" title="Workspace">${esc(me.workspace.name)}</span>`;
-    }
     renderUsage(me.usage, me.plan);
     renderBanner();
   }
@@ -224,7 +212,6 @@
     if (name === "campaigns") loadHistory(Number(params.get("id")) || 0);
     if (name === "send") loadSend();
     if (name === "settings") loadSettings();
-    if (name === "team") loadTeam();
     if (name === "billing") loadBilling(params);
     if (name === "account") loadAccount();
   }
@@ -1189,62 +1176,6 @@
     } catch (err) { fail(err); }
   }
 
-  // ---------- team ----------
-
-  async function loadTeam() {
-    let t;
-    try { t = await api("/api/team"); } catch (e) { return fail(e); }
-    const me = state.me.user;
-    const canAdd = t.can_manage && t.seats_used < t.seats;
-    $("#view-team").innerHTML = `
-      <h1 class="display view-title">Team</h1>
-      <p class="view-sub">People in <b>${esc(t.workspace.name)}</b> share its leads, campaigns and message settings.</p>
-      <div class="narrow stack">
-        <section class="card set-group" style="padding-bottom:20px">
-          <h2>Members <span class="pill">${t.seats_used} of ${t.seats} seat${t.seats === 1 ? "" : "s"} used</span></h2>
-          ${t.members.map((m) => `<div class="member"><span class="avatar">${esc((m.name || m.email).slice(0, 1).toUpperCase())}</span>
-            <span class="member-main"><b>${esc(m.name || m.email)}${m.id === me.id ? " (you)" : ""}</b><span>${esc(m.email)}</span></span>
-            <span class="role">${m.role === "owner" ? "Owner" : "Member"}</span>
-            ${m.role !== "owner" && (t.can_manage || m.id === me.id) ? `<button class="btn btn-small btn-line" type="button" data-remove="${m.id}">${m.id === me.id ? "Leave" : "Remove"}</button>` : ""}</div>`).join("")}
-          ${t.invites.map((i) => `<div class="member"><span class="avatar">@</span><span class="member-main"><b>${esc(i.email)}</b><span>Invite sent, waiting to join</span></span>
-            <button class="btn btn-small btn-line" type="button" data-revoke="${i.id}">Cancel invite</button></div>`).join("")}
-          ${t.can_manage ? (canAdd ? `<form class="inline-form" id="invite-form"><label class="sr-only" for="invite-email">Email</label>
-              <input class="input" id="invite-email" type="email" placeholder="teammate@example.com" required><button class="btn btn-ink" type="submit">Send invite</button></form>`
-            : `<p class="field-help" style="margin-top:14px">Your plan has ${t.seats} seat${t.seats === 1 ? "" : "s"}. <a href="#billing">Upgrade to Pro or Agency</a> to add teammates.</p>`) : ""}
-        </section>
-        ${t.can_manage ? `<section class="card set-group" style="padding-bottom:20px"><h2>Workspace name</h2>
-          <form class="inline-form" id="rename-form" style="margin-top:0"><label class="sr-only" for="ws-name">Workspace name</label>
-            <input class="input" id="ws-name" value="${esc(t.workspace.name)}" maxlength="80" required><button class="btn btn-line" type="submit">Rename</button></form></section>` : ""}
-      </div>`;
-    $("#invite-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try { await api("/api/team/invite", { method: "POST", body: { email: $("#invite-email").value } }); toast("Invite sent."); loadTeam(); } catch (err) { fail(err); }
-    });
-    $("#rename-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try { const r = await api("/api/team/rename", { method: "POST", body: { name: $("#ws-name").value } }); state.me.workspace.name = r.name; renderShell(); toast("Renamed."); } catch (err) { fail(err); }
-    });
-  }
-
-  async function onTeamClick(e) {
-    const rm = e.target.closest("[data-remove]");
-    const rv = e.target.closest("[data-revoke]");
-    if (!rm && !rv) return;
-    try {
-      if (rm) {
-        const self = Number(rm.dataset.remove) === state.me.user.id;
-        if (!confirm(self ? "Leave this workspace? You'll lose access to its leads." : "Remove this teammate? They'll lose access straight away.")) return;
-        await api(`/api/team/members/${rm.dataset.remove}`, { method: "DELETE" });
-        if (self) { location.hash = "#overview"; return location.reload(); }
-        toast("Removed.");
-      } else {
-        await api(`/api/team/invites/${rv.dataset.revoke}`, { method: "DELETE" });
-        toast("Invite cancelled.");
-      }
-    } catch (err) { fail(err); }
-    loadTeam();
-  }
-
   // ---------- billing ----------
 
   async function loadBilling(params) {
@@ -1283,7 +1214,7 @@
       else if (p.id === "free") btn = sub && !sub.cancel_at_period_end && b.can_manage ? `<button class="btn btn-line btn-block" type="button" data-cancel>Move to Free</button>` : `<button class="btn btn-line btn-block" type="button" disabled>Free</button>`;
       else if (!b.can_manage) btn = `<button class="btn btn-line btn-block" type="button" disabled>Ask the owner</button>`;
       else {
-        const up = ["free", "solo", "pro", "agency"].indexOf(p.id) > ["free", "solo", "pro", "agency"].indexOf(cur.id);
+        const up = ["free", "solo", "pro", "business"].indexOf(p.id) > ["free", "solo", "pro", "business"].indexOf(cur.id);
         btn = `<button class="btn ${up ? "btn-ink" : "btn-line"} btn-block" type="button" data-choose="${p.id}">${up ? "Upgrade" : "Switch"} to ${esc(p.name)}</button>`;
       }
       return `<article class="card app-plan ${isCur ? "current" : ""} ${wantPlan === p.id ? "current" : ""}">
@@ -1402,7 +1333,7 @@
           </div>
         </section>
         <section class="card set-group danger-zone" style="padding-bottom:20px"><h2>Delete account</h2>
-          <p class="set-help" style="margin-top:-6px">Deletes your account${isOwner() ? ", this workspace, its leads, campaigns and team access, and cancels any paid plan" : ""}. This can't be undone. Download your leads first if you want to keep them.</p>
+          <p class="set-help" style="margin-top:-6px">Deletes your account, all your leads and campaigns, and cancels any paid plan. This can't be undone. Download your leads first if you want to keep them.</p>
           <form class="inline-form" id="delete-form" style="margin-top:0"><label class="sr-only" for="del-pw">Password</label>
             <input class="input" id="del-pw" type="password" placeholder="Your password to confirm" autocomplete="current-password" required>
             <button class="btn btn-danger-solid" type="submit">Delete my account</button></form>
@@ -1497,7 +1428,6 @@
     });
     $("#s-followups").addEventListener("click", onFollowupClick);
     $("#view-billing").addEventListener("click", onBillingClick);
-    $("#view-team").addEventListener("click", onTeamClick);
     document.addEventListener("keydown", onKey);
     $("#settings-form").addEventListener("submit", saveSettings);
     $("#welcome-form").addEventListener("submit", saveWelcome);

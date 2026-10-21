@@ -1,8 +1,8 @@
 @echo off
-title Outreach Engine setup
+title Pinpitch setup
 cd /d "%~dp0"
 echo.
-echo  Setting up Outreach Engine for local development...
+echo  Setting up Pinpitch for local development...
 where python >nul 2>nul || (echo  Python is not installed. Get it from https://www.python.org/downloads/ and tick "Add python.exe to PATH". & pause & exit /b 1)
 if not exist ".venv" python -m venv .venv
 ".venv\Scripts\python.exe" -m pip install --upgrade pip -q

@@ -75,7 +75,7 @@ def test_app_requires_login_and_unknown_pages_404(client):
 
 def test_pricing_page_shows_real_plan_numbers(client):
     html = client.get("/pricing").data.decode()
-    for text in ("₹699", "₹1,799", "₹4,499", "4,000", "1,200"):
+    for text in ("₹149", "₹399", "₹999", "₹1,490", "1,200"):
         assert text in html
 
 

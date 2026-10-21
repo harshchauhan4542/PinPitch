@@ -2,6 +2,10 @@
 
 A "lead" is one new business saved to your list with its website check and a written message.
 Cached results, duplicates and businesses without a phone number are never counted.
+
+Cost check (platform pays Google): one Places call returns up to 20 places and usually yields
+5-10 new leads, so a lead costs roughly ₹0.3-0.6 once past Google's free 1,000 calls a month.
+`places_calls_month` caps the worst case for each plan.
 """
 from dataclasses import dataclass, field
 
@@ -14,12 +18,11 @@ class Plan:
     price_monthly: int  # INR
     price_yearly: int   # INR, billed once a year
     leads: int          # new leads per month
-    seats: int
     max_per_search: int
     concurrent_searches: int
     places_calls_per_search: int
     rewrites: int       # AI rewrites per month
-    places_calls_month: int  # abuse guard: Google lookups per month (cache hits are free)
+    places_calls_month: int  # abuse guard: Google lookups per month (saved results are free)
     languages: tuple = ("English",)
     pagespeed: bool = False
     highlights: tuple = field(default_factory=tuple)
@@ -30,36 +33,36 @@ ALL_LANGUAGES = ("English", "Hinglish", "Hindi")
 PLANS = {
     "free": Plan(
         id="free", name="Free", tagline="Try it on your own city",
-        price_monthly=0, price_yearly=0, leads=30, seats=1, max_per_search=15, concurrent_searches=1,
-        places_calls_per_search=3, rewrites=30, places_calls_month=12, languages=("English",),
-        highlights=("30 new leads a month", "Website check for every business", "AI-written WhatsApp messages",
+        price_monthly=0, price_yearly=0, leads=20, max_per_search=10, concurrent_searches=1,
+        places_calls_per_search=3, rewrites=20, places_calls_month=8, languages=("English",),
+        highlights=("20 new leads a month", "Website check for every business", "AI-written WhatsApp messages",
                     "Follow-up reminders", "Excel export"),
     ),
     "solo": Plan(
         id="solo", name="Solo", tagline="For freelancers finding clients every week",
-        price_monthly=699, price_yearly=6990, leads=300, seats=1, max_per_search=60, concurrent_searches=1,
-        places_calls_per_search=9, rewrites=300, places_calls_month=100, languages=ALL_LANGUAGES,
-        highlights=("300 new leads a month", "Messages in English, Hindi and Hinglish", "Up to 60 businesses per search",
-                    "300 AI rewrites a month", "Everything in Free"),
+        price_monthly=149, price_yearly=1490, leads=120, max_per_search=30, concurrent_searches=1,
+        places_calls_per_search=6, rewrites=120, places_calls_month=30, languages=ALL_LANGUAGES,
+        highlights=("120 new leads a month", "Messages in English, Hindi and Hinglish", "Up to 30 businesses per search",
+                    "120 AI rewrites a month", "Everything in Free"),
     ),
     "pro": Plan(
-        id="pro", name="Pro", tagline="For full-time freelancers and studios",
-        price_monthly=1799, price_yearly=17990, leads=1200, seats=2, max_per_search=150, concurrent_searches=2,
-        places_calls_per_search=15, rewrites=1500, places_calls_month=400, languages=ALL_LANGUAGES, pagespeed=True,
-        highlights=("1,200 new leads a month", "2 team seats", "Google mobile speed score in every check",
-                    "Up to 150 businesses per search", "2 searches at once"),
+        id="pro", name="Pro", tagline="For full-time freelancers",
+        price_monthly=399, price_yearly=3990, leads=400, max_per_search=80, concurrent_searches=2,
+        places_calls_per_search=12, rewrites=400, places_calls_month=90, languages=ALL_LANGUAGES, pagespeed=True,
+        highlights=("400 new leads a month", "Google mobile speed score in every check", "Up to 80 businesses per search",
+                    "2 searches at once", "Everything in Solo"),
     ),
-    "agency": Plan(
-        id="agency", name="Agency", tagline="For agencies with a sales team",
-        price_monthly=4499, price_yearly=44990, leads=4000, seats=5, max_per_search=200, concurrent_searches=3,
-        places_calls_per_search=20, rewrites=5000, places_calls_month=1300, languages=ALL_LANGUAGES, pagespeed=True,
-        highlights=("4,000 new leads a month", "5 team seats in one shared workspace", "3 searches at once",
-                    "Up to 200 businesses per search", "Priority email support"),
+    "business": Plan(
+        id="business", name="Business", tagline="For studios contacting businesses every day",
+        price_monthly=999, price_yearly=9990, leads=1200, max_per_search=150, concurrent_searches=3,
+        places_calls_per_search=20, rewrites=1200, places_calls_month=250, languages=ALL_LANGUAGES, pagespeed=True,
+        highlights=("1,200 new leads a month", "Up to 150 businesses per search", "3 searches at once",
+                    "1,200 AI rewrites a month", "Priority email support"),
     ),
 }
 
-ORDER = ["free", "solo", "pro", "agency"]
-PAID = ["solo", "pro", "agency"]
+ORDER = ["free", "solo", "pro", "business"]
+PAID = ["solo", "pro", "business"]
 INTERVALS = ("monthly", "yearly")
 
 
@@ -75,7 +78,7 @@ def as_dict(plan):
     return {
         "id": plan.id, "name": plan.name, "tagline": plan.tagline,
         "price_monthly": plan.price_monthly, "price_yearly": plan.price_yearly,
-        "leads": plan.leads, "seats": plan.seats, "max_per_search": plan.max_per_search,
+        "leads": plan.leads, "max_per_search": plan.max_per_search,
         "concurrent_searches": plan.concurrent_searches, "rewrites": plan.rewrites,
         "languages": list(plan.languages), "pagespeed": plan.pagespeed, "highlights": list(plan.highlights),
     }
@@ -87,7 +90,6 @@ def comparison():
         ("New leads per month", lambda p: f"{p.leads:,}"),
         ("Businesses per search", lambda p: f"Up to {p.max_per_search}"),
         ("Searches running at once", lambda p: str(p.concurrent_searches)),
-        ("Team seats", lambda p: str(p.seats)),
         ("AI message rewrites per month", lambda p: f"{p.rewrites:,}"),
         ("Message languages", lambda p: ", ".join(p.languages)),
         ("Website check (no site, broken, mobile, HTTPS...)", lambda p: True),
