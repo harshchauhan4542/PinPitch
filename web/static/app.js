@@ -264,13 +264,13 @@
     $("#view-overview").innerHTML = `
       <div class="ov-head">
         <div><h1 class="display view-title">${esc(greeting())}${name ? `, ${esc(name)}` : ""}.</h1>
-          <p>${s.queue_size ? `${num(s.queue_size)} messages are ready to send${s.followups_due ? ` and ${num(s.followups_due)} follow-ups are due` : ""}.` : "Find a fresh batch of businesses to contact."}</p></div>
+          <p>${s.queue_size ? `${num(s.queue_size)} message${s.queue_size === 1 ? " is" : "s are"} ready to send${s.followups_due ? ` and ${num(s.followups_due)} follow-up${s.followups_due === 1 ? " is" : "s are"} due` : ""}.` : "Find a fresh batch of businesses to contact."}</p></div>
         <div class="row-actions">${s.queue_size ? `<a class="btn btn-wa" href="#send">Start sending</a>` : ""}<a class="btn btn-ink" href="#find">Find businesses</a></div>
       </div>
       ${allDone ? "" : `<section class="card checklist" aria-label="Get started"><h2>Get started</h2><p>Four steps to your first reply.</p>
         <ol class="steps">${steps.map((x) => `<li class="${x.done ? "done" : ""}">${x.html}</li>`).join("")}</ol></section>`}
       <div class="tiles">
-        <a class="card tile" href="#send"><div class="tile-label">Ready to send</div><div class="tile-num">${num(s.queue_size)}</div><div class="tile-sub">${num(s.followups_due)} follow-ups due</div></a>
+        <a class="card tile" href="#send"><div class="tile-label">Ready to send</div><div class="tile-num">${num(s.queue_size)}</div><div class="tile-sub">${num(s.followups_due)} follow-up${s.followups_due === 1 ? "" : "s"} due</div></a>
         <a class="card tile" href="#leads?status=sent"><div class="tile-label">Contacted</div><div class="tile-num">${num(t.contacted)}</div><div class="tile-sub">of ${num(t.leads)} leads</div></a>
         <a class="card tile" href="#leads?status=replied"><div class="tile-label">Replied</div><div class="tile-num good">${num(t.replied)}</div><div class="tile-sub">${t.reply_rate}% reply rate</div></a>
         <a class="card tile" href="#leads?status=won"><div class="tile-label">Won</div><div class="tile-num good">${num(t.won)}</div><div class="tile-sub">clients</div></a>

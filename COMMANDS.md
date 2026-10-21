@@ -2,21 +2,30 @@
 
 Run these in PowerShell.
 
-## Start the dashboard
+## Start it locally
 
 ```powershell
 cd "C:\Users\harsh\Downloads\Claude\Outreach Engine"
 .venv\Scripts\python run.py
 ```
 
-The dashboard opens at http://127.0.0.1:5050. Press **Ctrl+C** in the PowerShell window to stop it.
+The app opens at http://127.0.0.1:5050. Press **Ctrl+C** to stop it.
+Sign up there. The email confirmation link is printed in this PowerShell window, so open it from there.
 
-## Use it on your phone (same Wi-Fi)
+## Make yourself admin
 
-Set a password first in the dashboard (**Settings > Password**), then stop the dashboard and start it with:
+Put your email in `.env` as `ADMIN_EMAILS=you@example.com`, restart, then open http://127.0.0.1:5050/admin.
+
+## Give your own account a paid plan (no payment)
 
 ```powershell
-.venv\Scripts\python run.py --phone
+.venv\Scripts\python manage.py set-plan you@example.com pro
 ```
 
-Open the address it prints (like `http://192.168.1.5:5050`) on your phone.
+## Run the tests
+
+```powershell
+.venv\Scripts\python -m pytest tests -q
+```
+
+Deployment commands are in `DEPLOY.md`.

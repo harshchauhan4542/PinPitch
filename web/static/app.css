@@ -420,4 +420,5 @@ a.tile:hover { border-color: var(--line-2); }
   .cards-table .r-wa .btn-wa { flex: 1 1 auto; padding: 12px 16px; font-size: 16px; }
   .ledger-wrap { overflow-x: visible; }
   .today-label { display: none; }
+  .cards-table .c-num { text-align: left; }
 }
