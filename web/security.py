@@ -177,8 +177,18 @@ def admin_required(view):
     @wraps(view)
     @login_required
     def wrapper(*a, **kw):
-        if not is_admin(current_user()):
-            abort(404)
+        user = current_user()
+        if not is_admin(user):
+            from flask import render_template
+            if user.email.lower() in Config.ADMIN_EMAILS:
+                body = (f"You're signed in as the admin email {user.email}, but it isn't confirmed yet. "
+                        "Open the confirmation email we sent you (check Spam too), or resend it from the app.")
+                return render_template("auth/message.html", title="Confirm your email first", body=body,
+                                       action=("Go to the app", "/app")), 403
+            body = (f"You're signed in as {user.email}, which isn't an admin account. "
+                    "Sign out and sign in with the admin email to open this page.")
+            return render_template("auth/message.html", title="Admins only", body=body,
+                                   action=("Go to the app", "/app")), 403
         return view(*a, **kw)
     return wrapper
 

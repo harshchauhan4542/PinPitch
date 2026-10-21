@@ -51,7 +51,8 @@ def test_security_headers_and_cookie_flags(client):
 
 def test_admin_is_hidden_from_customers(client, make_client):
     client.signup("someone@example.com")
-    assert client.get("/admin/").status_code == 404
+    r = client.get("/admin/")
+    assert r.status_code == 403 and b"Admins only" in r.data and b"Monthly recurring" not in r.data
     admin = make_client()
     admin.signup("admin@example.com")
     admin.verify()
