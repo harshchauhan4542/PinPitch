@@ -1,83 +1,114 @@
-"""Transactional email: verification and password reset.
+"""Account emails: confirm email, welcome, password reset, password changed.
 
-MAIL_PROVIDER=resend   Resend HTTP API (free tier: 3,000 emails a month)
-MAIL_PROVIDER=smtp     any SMTP server (Brevo, Zoho, Gmail app password)
-MAIL_PROVIDER=console  print to the log (local development)
+MAIL_PROVIDER=smtp     any SMTP server (Gmail with an app password, Zoho, Brevo...)
+MAIL_PROVIDER=resend   Resend HTTP API (needs your own domain)
+MAIL_PROVIDER=console  print to the log (tests, or local runs without email settings)
+
+Emails are sent during the request, not in a background thread: Cloud Run pauses the CPU once a
+response is returned, which would leave background emails unsent.
 """
-import html
+import html as htmllib
 import logging
+import re
 import smtplib
-import threading
 from email.message import EmailMessage
+from email.utils import formataddr, make_msgid, parseaddr
+from urllib.parse import urlparse
 
 import requests
+from flask import render_template
 
+from . import plans
 from .config import Config
 
 log = logging.getLogger("mail")
 
 
-def _layout(title, intro, button_text, button_url, outro=""):
-    b = html.escape(Config.BRAND)
-    return f"""<!doctype html><html><body style="margin:0;background:#F6F5F1;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#17171A">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" style="max-width:520px;background:#fff;border:1px solid #E7E5DF;border-radius:12px">
-<tr><td style="padding:28px 32px">
-<p style="margin:0 0 20px;font-weight:700;font-size:15px">{b}</p>
-<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3">{html.escape(title)}</h1>
-<p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#45464D">{html.escape(intro)}</p>
-<p style="margin:0 0 22px"><a href="{html.escape(button_url)}" style="display:inline-block;background:#17171A;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">{html.escape(button_text)}</a></p>
-<p style="margin:0;font-size:13px;line-height:1.6;color:#6E6F78">{html.escape(outro)}<br>If the button doesn't work, paste this link into your browser:<br><span style="word-break:break-all">{html.escape(button_url)}</span></p>
-</td></tr></table>
-<p style="font-size:12px;color:#8A8B93;margin:16px 0 0">{html.escape(Config.LEGAL_NAME)} · {html.escape(Config.CONTACT_EMAIL)}</p>
-</td></tr></table></body></html>"""
+def _context(user, **extra):
+    return {
+        "brand": Config.BRAND, "app_url": Config.APP_URL, "app_host": urlparse(Config.APP_URL).netloc,
+        "contact": Config.CONTACT_EMAIL, "name": (user.name or "").split(" ")[0] or "there", "email": user.email,
+        "free_leads": plans.get("free").leads, "button_url": "", "button_text": "", **extra,
+    }
 
 
-def send(to, subject, html_body, text_body):
+def _text_version(html):
+    """Readable plain-text copy of the HTML email (for clients that don't show HTML, and spam filters)."""
+    text = re.sub(r"(?is)<(style|title|head)[^>]*>.*?</\1>", "", html)
+    text = re.sub(r'(?is)<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', lambda m: f"{m.group(2)} ({m.group(1)})"
+                  if m.group(1) not in m.group(2) and not m.group(1).startswith("mailto:") else m.group(2), text)
+    text = re.sub(r"(?i)<br\s*/?>|</(p|tr|h1|div)>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = "\n".join(line.strip() for line in text.splitlines())
+    return htmllib.unescape(re.sub(r"\n{3,}", "\n\n", text).strip())
+
+
+def send(to, subject, html, text):
+    """Send one email. Returns True on success; failures are logged, never raised."""
     provider = Config.MAIL_PROVIDER
     if provider == "console":
-        log.warning("EMAIL (console mode) to=%s subject=%s\n%s", to, subject, text_body)
+        log.warning("EMAIL (console mode, not sent) to=%s subject=%s\n%s", to, subject, text)
         return True
     try:
         if provider == "resend":
             resp = requests.post("https://api.resend.com/emails", timeout=15,
                                  headers={"Authorization": f"Bearer {Config.RESEND_API_KEY}"},
-                                 json={"from": Config.MAIL_FROM, "to": [to], "subject": subject,
-                                       "html": html_body, "text": text_body})
+                                 json={"from": Config.MAIL_FROM, "to": [to], "subject": subject, "html": html,
+                                       "text": text, "reply_to": Config.CONTACT_EMAIL})
             if resp.status_code >= 300:
                 log.error("resend failed %s: %s", resp.status_code, resp.text[:300])
                 return False
-            return True
-        if provider == "smtp":
+        elif provider == "smtp":
+            name, addr = parseaddr(Config.MAIL_FROM)
             msg = EmailMessage()
-            msg["From"], msg["To"], msg["Subject"] = Config.MAIL_FROM, to, subject
-            msg.set_content(text_body)
-            msg.add_alternative(html_body, subtype="html")
+            msg["From"] = formataddr((name or Config.BRAND, addr or Config.SMTP_USER))
+            msg["To"] = to
+            msg["Subject"] = subject
+            msg["Reply-To"] = Config.CONTACT_EMAIL
+            msg["Message-ID"] = make_msgid(domain=(addr or Config.SMTP_USER).split("@")[-1])
+            msg.set_content(text)
+            msg.add_alternative(html, subtype="html")
             with smtplib.SMTP(Config.SMTP_HOST, Config.SMTP_PORT, timeout=20) as smtp:
                 smtp.starttls()
                 if Config.SMTP_USER:
-                    smtp.login(Config.SMTP_USER, Config.SMTP_PASSWORD)
+                    smtp.login(Config.SMTP_USER, Config.SMTP_PASSWORD.replace(" ", ""))
                 smtp.send_message(msg)
-            return True
+        else:
+            log.error("unknown MAIL_PROVIDER %r", provider)
+            return False
+        log.info("email sent to=%s subject=%s", to, subject)
+        return True
     except Exception:
         log.exception("email to %s failed", to)
-    return False
+        return False
 
 
-def send_async(*args):
-    threading.Thread(target=send, args=args, daemon=True).start()
+def _send_template(user, template, subject, **extra):
+    ctx = _context(user, subject=subject, **extra)
+    html = render_template(f"email/{template}.html", **ctx)
+    return send(user.email, subject, html, _text_version(html))
 
 
-def verify_email(to, url):
-    title = "Confirm your email"
-    intro = f"Thanks for signing up to {Config.BRAND}. Confirm your email to start finding businesses."
-    send_async(to, f"Confirm your email for {Config.BRAND}", _layout(title, intro, "Confirm email", url,
-               "This link works for 48 hours."), f"{intro}\n\n{url}\n\nThis link works for 48 hours.")
+def verify_email(user, url):
+    return _send_template(user, "verify", f"Confirm your email for {Config.BRAND}",
+                          heading="Confirm your email", preheader="One click and you're ready to find your first leads.",
+                          button_url=url, button_text="Confirm my email")
 
 
-def reset_password(to, url):
-    title = "Reset your password"
-    intro = "Someone asked to reset the password for this email. If it was you, choose a new one below."
-    send_async(to, f"Reset your {Config.BRAND} password", _layout(title, intro, "Choose a new password", url,
-               "This link works for 1 hour. If you didn't ask for this, ignore this email."),
-               f"{intro}\n\n{url}\n\nThis link works for 1 hour. If you didn't ask for this, ignore this email.")
+def welcome(user):
+    return _send_template(user, "welcome", f"You're all set on {Config.BRAND}",
+                          heading="You're all set", preheader="Three steps to your first reply.",
+                          button_url=f"{Config.APP_URL}/app#welcome", button_text=f"Open {Config.BRAND}")
+
+
+def reset_password(user, url):
+    return _send_template(user, "reset", f"Reset your {Config.BRAND} password",
+                          heading="Reset your password", preheader="This link works for 1 hour.",
+                          button_url=url, button_text="Choose a new password")
+
+
+def password_changed(user):
+    return _send_template(user, "password_changed", f"Your {Config.BRAND} password was changed",
+                          heading="Your password was changed", preheader="If this wasn't you, reset it now.",
+                          button_url=f"{Config.APP_URL}/forgot", button_text="Reset my password")

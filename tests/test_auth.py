@@ -70,7 +70,7 @@ def test_api_requires_csrf_token(client):
 def test_email_verification_and_password_reset(client, make_client):
     client.signup("a@example.com")
     url = SENT_MAIL[-1][3]
-    token = re.search(r"/verify/(\S+)", url).group(1)
+    token = re.search(r"/verify/([\w-]+)", url).group(1)
     assert client.get(f"/verify/{token}").status_code == 302
     assert db.query(User).filter_by(email="a@example.com").one().email_verified_at is not None
     assert client.get(f"/verify/{token}").status_code == 400  # one-time
@@ -78,7 +78,7 @@ def test_email_verification_and_password_reset(client, make_client):
     c = make_client()
     c.form("/forgot", {"email": "a@example.com"})
     reset_url = SENT_MAIL[-1][3]
-    token = re.search(r"/reset/(\S+)", reset_url).group(1)
+    token = re.search(r"/reset/([\w-]+)", reset_url).group(1)
     c.page(f"/reset/{token}")
     r = c.c.post(f"/reset/{token}", data={"password": "brand-new-pass-1", "csrf_token": c.csrf})
     assert r.status_code == 302
@@ -93,3 +93,41 @@ def test_forgot_password_does_not_reveal_accounts(make_client):
     r = c.form("/forgot", {"email": "nobody@example.com"})
     assert r.status_code == 200 and b"If an account exists" in r.data
     assert not SENT_MAIL
+
+
+def test_account_emails_are_branded_and_complete(client, make_client):
+    import re as _re
+    client.signup("riya@example.com", name="Riya Sharma")
+    to, subject, html, text = SENT_MAIL[-1]
+    assert to == "riya@example.com" and subject.startswith("Confirm your email")
+    assert "/static/logo.png" in html and "Hi Riya" in html and "Confirm my email" in html
+    token = _re.search(r"/verify/([\w-]+)", text).group(1)
+    assert "<" not in text and "Hi Riya" in text  # readable plain-text copy
+
+    client.get(f"/verify/{token}")
+    assert SENT_MAIL[-1][1].startswith("You're all set")  # welcome email after confirming
+
+    c = make_client()
+    c.form("/forgot", {"email": "riya@example.com"})
+    assert SENT_MAIL[-1][1].startswith("Reset your") and "/reset/" in SENT_MAIL[-1][3]
+
+    r = client.json("POST", "/api/account/password", {"current": "correct-horse-9", "new": "another-pass-77"})
+    assert r.status_code == 200 and SENT_MAIL[-1][1].endswith("password was changed")
+
+
+def test_signup_still_works_when_email_sending_fails(client, monkeypatch):
+    from web import mailer
+    monkeypatch.setattr(mailer, "send", lambda *a: False)
+    r = client.form("/signup", {"name": "A", "email": "a@example.com", "password": "correct-horse-9", "terms": "1"})
+    assert r.status_code == 302
+    client.page("/app")
+    assert client.json("POST", "/verify/resend").status_code == 502
+
+
+def test_admin_can_preview_emails(make_client):
+    admin = make_client()
+    admin.signup("admin@example.com")
+    admin.verify()
+    for name in ("verify", "welcome", "reset", "password_changed"):
+        r = admin.get(f"/admin/emails/{name}")
+        assert r.status_code == 200 and b"logo.png" in r.data

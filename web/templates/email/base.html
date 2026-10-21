@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#F3F1EC;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#17171A;-webkit-font-smoothing:antialiased">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{{ preheader }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F1EC">
+  <tr><td align="center" style="padding:32px 16px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px">
+      <tr><td style="padding:0 4px 20px">
+        <a href="{{ app_url }}" style="text-decoration:none"><img src="{{ app_url }}/static/logo.png" width="132" height="36" alt="{{ brand }}" style="display:block;border:0;height:36px;width:auto"></a>
+      </td></tr>
+      <tr><td style="background:#FFFFFF;border:1px solid #E7E4DD;border-radius:14px;padding:36px 36px 32px">
+        <h1 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:26px;line-height:1.25;color:#17171A">{{ heading }}</h1>
+        {% block body %}{% endblock %}
+        {% if button_url %}
+        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 8px"><tr>
+          <td style="border-radius:9px;background:#D9431E">
+            <a href="{{ button_url }}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:9px">{{ button_text }}</a>
+          </td></tr></table>
+        <p style="margin:18px 0 0;font-size:13px;line-height:1.6;color:#6B6C75">Button not working? Copy this link into your browser:<br>
+          <a href="{{ button_url }}" style="color:#B5361A;word-break:break-all">{{ button_url }}</a></p>
+        {% endif %}
+        {% block after %}{% endblock %}
+      </td></tr>
+      <tr><td style="padding:22px 8px 0;font-size:12.5px;line-height:1.7;color:#8A8B93;text-align:center">
+        {% block footer_note %}You're receiving this because of your {{ brand }} account.{% endblock %}<br>
+        Questions? Just reply to this email or write to <a href="mailto:{{ contact }}" style="color:#6B6C75">{{ contact }}</a>.<br>
+        {{ brand }} · <a href="{{ app_url }}" style="color:#6B6C75">{{ app_host }}</a>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

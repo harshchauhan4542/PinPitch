@@ -16,7 +16,16 @@
     <div><a class="logo" href="/app">{% include "_logo.html" %}</a></div>
     <a class="btn btn-line" href="/app">Back to app</a>
   </div>
-  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<p class="notice notice-ok">{{ m }}</p>{% endfor %}{% endwith %}
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<p class="notice notice-{{ 'ok' if cat == 'ok' else 'error' }}">{{ m }}</p>{% endfor %}{% endwith %}
+  <section class="card" style="padding:16px 18px;margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+    <b>Account emails</b>
+    <a class="btn-text" href="/admin/emails/verify" target="_blank">Confirm email</a>
+    <a class="btn-text" href="/admin/emails/welcome" target="_blank">Welcome</a>
+    <a class="btn-text" href="/admin/emails/reset" target="_blank">Reset password</a>
+    <a class="btn-text" href="/admin/emails/password_changed" target="_blank">Password changed</a>
+    <form method="post" action="/admin/emails/test" style="margin-left:auto"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-small btn-ink" type="submit">Send me a test email</button></form>
+  </section>
   <div class="tiles">
     <div class="card tile"><div class="tile-label">Users</div><div class="tile-num">{{ stats.users }}</div><div class="tile-sub">{{ stats.verified }} confirmed email</div></div>
     <div class="card tile"><div class="tile-label">Monthly recurring revenue</div><div class="tile-num">{{ stats.mrr|inr }}</div><div class="tile-sub">{% for p, n in stats.by_plan.items() %}{{ p }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}</div></div>

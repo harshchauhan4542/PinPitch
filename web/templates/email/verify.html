@@ -1,0 +1,6 @@
+{% extends "email/base.html" %}
+{% block body %}
+<p style="margin:0 0 12px;font-size:15.5px;line-height:1.65;color:#3F4048">Hi {{ name }},</p>
+<p style="margin:0;font-size:15.5px;line-height:1.65;color:#3F4048">Welcome to {{ brand }}. Please confirm this is your email address, so you can start finding businesses that need a website.</p>
+{% endblock %}
+{% block after %}<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#6B6C75">This link works for 48 hours. If you didn't create a {{ brand }} account, you can ignore this email.</p>{% endblock %}

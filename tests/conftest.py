@@ -49,7 +49,7 @@ def app(tmp_path, monkeypatch):
         Base.metadata.drop_all(eng)
     from web import mailer
     SENT_MAIL.clear()
-    monkeypatch.setattr(mailer, "send_async", lambda *a: SENT_MAIL.append(a))
+    monkeypatch.setattr(mailer, "send", lambda *a: SENT_MAIL.append(a) or True)
     from web import jobs
     monkeypatch.setattr(jobs, "enqueue", lambda *a, **k: None)  # tests run jobs explicitly
     application = create_app(testing=True)

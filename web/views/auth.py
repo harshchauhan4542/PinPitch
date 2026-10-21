@@ -40,7 +40,7 @@ def _valid_email(email):
 
 def send_verification(user):
     token = make_token(user, "verify", hours=48)
-    mailer.verify_email(user.email, f"{Config.APP_URL}/verify/{token}")
+    return mailer.verify_email(user, f"{Config.APP_URL}/verify/{token}")
 
 
 @bp.route("/signup", methods=["GET", "POST"])
@@ -86,8 +86,9 @@ def signup():
     user.current_workspace_id = ws.id
     db.commit()
     login_user(user)
-    if not user.email_verified_at:
-        send_verification(user)
+    if not user.email_verified_at and not send_verification(user):
+        flash("Your account is ready, but we couldn't send the confirmation email just now. "
+              "Use \"Resend link\" at the top of the page in a minute.", "error")
     dest = "/app#billing?plan=" + plan + "&interval=" + interval if plan else "/app#welcome"
     return redirect(dest)
 
@@ -138,8 +139,11 @@ def verify(token):
         return render_template("auth/message.html", title="This link has expired",
                                body="Sign in and we'll send you a fresh confirmation link.",
                                action=("Sign in", url_for("auth.login"))), 400
+    first_time = user.email_verified_at is None
     user.email_verified_at = user.email_verified_at or utcnow()
     db.commit()
+    if first_time:
+        mailer.welcome(user)
     if not current_user():
         login_user(user)
     flash("Email confirmed. You're ready to run your first search.", "ok")
@@ -154,7 +158,8 @@ def resend_verification():
         return {"ok": True, "verified": True}
     if limited(f"verify-resend:{user.id}", 3, 3600):
         return {"error": "We've sent a few already. Check your spam folder, or try again in an hour."}, 429
-    send_verification(user)
+    if not send_verification(user):
+        return {"error": "We couldn't send the email just now. Please try again in a minute."}, 502
     return {"ok": True}
 
 
@@ -167,7 +172,7 @@ def forgot():
         user = db.scalar(select(User).where(func.lower(User.email) == email))
         if user:
             token = make_token(user, "reset", hours=1)
-            mailer.reset_password(user.email, f"{Config.APP_URL}/reset/{token}")
+            mailer.reset_password(user, f"{Config.APP_URL}/reset/{token}")
     # Same answer either way, so the form can't be used to find out who has an account.
     return render_template("auth/message.html", title="Check your email",
                            body=f"If an account exists for {email}, we've sent a link to reset its password. "
@@ -196,6 +201,7 @@ def reset(token):
     if not user.email_verified_at:
         user.email_verified_at = utcnow()  # they proved they own the inbox
     db.commit()
+    mailer.password_changed(user)
     login_user(user)
     flash("Password changed. You're signed in.", "ok")
     return redirect("/app")

@@ -1,5 +1,5 @@
 """Operator console for ADMIN_EMAILS: signups, plans, usage and platform Google spend."""
-from flask import Blueprint, flash, redirect, render_template, request
+from flask import Blueprint, abort, flash, redirect, render_template, request
 from sqlalchemy import func, select
 
 from .. import plans
@@ -57,4 +57,40 @@ def set_plan(ws_id):
         ws.plan, ws.comped = plan, plan != "free"
         db.commit()
         flash(f"{ws.name} is now on {plans.get(plan).name}.", "ok")
+    return redirect("/admin/")
+
+
+EMAILS = {
+    "verify": ("Confirm your email", "Confirm my email", "/verify/example-token"),
+    "welcome": ("You're all set", "Open the app", "/app#welcome"),
+    "reset": ("Reset your password", "Choose a new password", "/reset/example-token"),
+    "password_changed": ("Your password was changed", "Reset my password", "/forgot"),
+}
+
+
+@bp.get("/emails/<name>")
+@admin_required
+def preview_email(name):
+    """See exactly what an account email looks like."""
+    from ..mailer import _context
+    from ..security import current_user
+    if name not in EMAILS:
+        abort(404)
+    heading, button, path = EMAILS[name]
+    return render_template(f"email/{name}.html", **_context(
+        current_user(), subject=heading, heading=heading, preheader="", button_text=button,
+        button_url=Config.APP_URL + path))
+
+
+@bp.post("/emails/test")
+@admin_required
+def send_test_email():
+    """Send the welcome email to yourself, to check that email delivery works."""
+    from .. import mailer
+    from ..security import current_user
+    user = current_user()
+    if mailer.welcome(user):
+        flash(f"Test email sent to {user.email}. Check your inbox (and spam).", "ok")
+    else:
+        flash("Sending failed. Check the MAIL_* and SMTP_* settings and the server logs.", "error")
     return redirect("/admin/")

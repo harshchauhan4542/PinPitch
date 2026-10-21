@@ -2,7 +2,7 @@
 from flask import Blueprint, jsonify, request
 from sqlalchemy import select
 
-from .. import billing
+from .. import billing, mailer
 from ..database import db
 from ..models import Workspace
 from ..security import (check_password, current_user, hash_password, limited, login_required, logout_user,
@@ -42,6 +42,7 @@ def change_password():
     user.password_hash = hash_password(body["new"])
     user.session_version += 1  # signs out every other device
     db.commit()
+    mailer.password_changed(user)
     from ..security import login_user
     login_user(user)
     return jsonify({"ok": True})
