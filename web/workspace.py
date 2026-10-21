@@ -16,6 +16,8 @@ FIELDS = {
     "my_city": ("", "str", 120),
     "language": ("English", "choice", LANGUAGES),
     "offer": ("a free homepage mock-up, so you can see the idea before paying anything", "str", 300),
+    # What the user wants every outreach message to mention (their own words)
+    "message_notes": ("", "str", 500),
     "country_code": ("91", "digits", 4),
     "region_code": ("IN", "region", 2),
     "skip_ok_sites": (False, "bool", None),

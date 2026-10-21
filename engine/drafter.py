@@ -322,6 +322,9 @@ def build_prompt(lead, settings):
     sender.append(f"Sender offers: {settings.get('my_services')}")
     if settings.get("offer"):
         sender.append(f"Free offer: {settings['offer']}")
+    if settings.get("message_notes"):
+        sender.append("The sender wants the message to include (use these true details naturally, briefly, "
+                      f"without changing the facts about the business): {settings['message_notes']}")
 
     approach = _pick_approach(lead, same_city)
     has_site = lead.get("site_type") in ("broken", "weak", "ok")
@@ -383,6 +386,12 @@ def _observation_en(lead, name):
     return "I had a look at your website. It covers the basics, and a few small upgrades could bring more enquiries."
 
 
+def _notes(s):
+    """The user's own "what every message should include" text, as one line (used by templates)."""
+    notes = " ".join((s.get("message_notes") or "").split())
+    return [notes] if notes else []
+
+
 def _template_en(lead, s):
     name = short_name(lead.get("name"))
     me = first_name(s.get("my_name")) or "a web designer"
@@ -396,7 +405,7 @@ def _template_en(lead, s):
     offer = s.get("offer") or "a free sample homepage"
     help_line = f"I can make you {offer}."
     ask = "Would you like to see it? No problem if not interested, I won't message again."
-    return "\n".join([intro, _observation_en(lead, name), help_line, ask]) + _signature(s)
+    return "\n".join([intro, _observation_en(lead, name), help_line] + _notes(s) + [ask]) + _signature(s)
 
 
 def _template_hinglish(lead, s):
@@ -414,6 +423,7 @@ def _template_hinglish(lead, s):
         f"Namaste {name} team, mera naam {me} hai. Mera kaam local businesses ke liye websites banana hai.",
         obs,
         "Aapke liye ek free homepage sample taiyaar kiya ja sakta hai, paise dene se pehle aap dekh lijiye.",
+        *_notes(s),
         "Kya aap dekhna chahenge? Interest na ho toh koi baat nahi, dobara message nahi aayega.",
     ]
     return "\n".join(lines) + _signature(s)
@@ -434,6 +444,7 @@ def _template_hindi(lead, s):
         f"नमस्ते {name} टीम, मेरा नाम {me} है। मेरा काम लोकल बिज़नेस के लिए वेबसाइट बनाना है।",
         obs,
         "आपके लिए एक फ्री होमपेज सैंपल तैयार किया जा सकता है, पैसे देने से पहले आप देख लीजिए।",
+        *_notes(s),
         "क्या आप देखना चाहेंगे? रुचि न हो तो कोई बात नहीं, दोबारा मैसेज नहीं आएगा।",
     ]
     return "\n".join(lines) + _signature(s)

@@ -96,3 +96,19 @@ def test_context_merges_platform_ai_settings(client):
     ctx = wsmod.context(db, ws)
     assert ctx.settings["_scope"] == ws.id and ctx.plan.id == "free"
     assert ctx.settings["language"] == "English"
+
+
+def test_welcome_answers_are_saved_and_used_in_messages(client):
+    from engine import drafter
+    client.signup("a@example.com", name="Riya Sharma")
+    r = client.json("POST", "/api/settings", {"my_services": "Websites for clinics",
+                                              "message_notes": "Ready in 5 days, from Rs 4,999",
+                                              "portfolio_link": "riya.design"})
+    s = r.json["settings"]
+    assert s["message_notes"] == "Ready in 5 days, from Rs 4,999" and s["portfolio_link"] == "https://riya.design"
+    ws = db.query(Workspace).one()
+    ctx = wsmod.context(db, ws)
+    prompt = drafter.build_prompt({"name": "Smile Dental", "site_type": "none", "issues": []}, ctx.settings)
+    assert "Websites for clinics" in prompt and "Ready in 5 days, from Rs 4,999" in prompt
+    text, source, _ = drafter.draft_message({"name": "Smile Dental", "site_type": "none", "issues": []}, ctx.settings)
+    assert "https://riya.design" in text and "Ready in 5 days" in text  # template fallback includes both

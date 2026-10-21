@@ -235,7 +235,7 @@
     const t = s.totals;
     const steps = [
       { done: !me.needs_verification, html: `<span class="st-text">Confirm your email address</span>${me.needs_verification ? `<button class="btn btn-small btn-line" type="button" data-ov="resend">Resend link</button>` : ""}` },
-      { done: s.profile_ready && me.workspace.onboarded, html: `<span class="st-text">Set up your name, city and free offer</span><a class="btn btn-small btn-line" href="#welcome">Set up</a>` },
+      { done: s.profile_ready && me.workspace.onboarded, html: `<span class="st-text">Tell us what you offer and what messages should include</span><a class="btn btn-small btn-line" href="#welcome">Set up</a>` },
       { done: s.searches > 0, html: `<span class="st-text">Run your first search</span><a class="btn btn-small btn-line" href="#find">Find businesses</a>` },
       { done: t.contacted > 0, html: `<span class="st-text">Send your first message</span><a class="btn btn-small btn-line" href="#send">Start sending</a>` },
     ];
@@ -289,26 +289,32 @@
       `<option value="${l}" ${l === current ? "selected" : ""} ${allowed.includes(l) ? "" : "disabled"}>${l}${allowed.includes(l) ? "" : " (paid plans)"}</option>`).join("");
   }
 
+  const WELCOME_FIELDS = ["my_services", "message_notes", "portfolio_link"];
+
   async function loadWelcome() {
     let data;
     try { data = await api("/api/settings"); } catch (e) { return fail(e); }
     const s = data.settings;
-    for (const f of ["my_name", "my_city", "my_services", "offer", "portfolio_link"]) $(`#w-${f}`).value = s[f] || "";
-    languageOptions($("#w-language"), s.language);
+    const DEFAULT_SERVICES = "simple websites for local businesses, redesigns, speed fixes";
+    for (const f of WELCOME_FIELDS) $(`#w-${f}`).value = f === "my_services" && s[f] === DEFAULT_SERVICES ? "" : (s[f] || "");
+    setTimeout(() => $("#w-my_services").focus(), 50);
   }
 
   async function saveWelcome(e) {
     e.preventDefault();
     const body = {};
-    for (const f of ["my_name", "my_city", "my_services", "offer", "portfolio_link", "language"]) body[f] = $(`#w-${f}`).value;
-    if (!body.my_name.trim()) return toast("Add your name. It goes into every message.", true);
+    for (const f of WELCOME_FIELDS) body[f] = $(`#w-${f}`).value.trim();
+    if (!body.my_services) { $("#w-my_services").focus(); return toast("Tell us what you offer, so messages say it.", true); }
+    const btn = e.submitter || $("#welcome-form button[type=submit]");
+    btn.disabled = true;
     try {
       state.settings = (await api("/api/settings", { method: "POST", body })).settings;
       await api("/api/onboarding/done", { method: "POST" });
       state.me.workspace.onboarded = true;
       location.hash = "#find";
-      toast("Saved. Now pick a business type and a place.");
+      toast("Saved. Now choose a business type and an area.");
     } catch (err) { fail(err); }
+    btn.disabled = false;
   }
 
   // ---------- find ----------
@@ -1146,7 +1152,7 @@
 
   // ---------- message settings ----------
 
-  const SETTING_FIELDS = ["my_name", "my_business", "my_services", "offer", "my_city", "portfolio_link", "language",
+  const SETTING_FIELDS = ["my_name", "my_business", "my_services", "message_notes", "offer", "my_city", "portfolio_link", "language",
     "daily_send_target", "followup_after_days", "link_style", "country_code", "region_code", "skip_ok_sites"];
 
   async function loadSettings() {
@@ -1442,7 +1448,6 @@
     document.addEventListener("keydown", onKey);
     $("#settings-form").addEventListener("submit", saveSettings);
     $("#welcome-form").addEventListener("submit", saveWelcome);
-    $("#welcome-skip").addEventListener("click", () => api("/api/onboarding/done", { method: "POST" }).catch(() => {}));
 
     $("#menu-btn").addEventListener("click", () => { $("#side").classList.add("open"); $("#menu-btn").setAttribute("aria-expanded", "true"); });
     $("#side-close").addEventListener("click", closeMenu);

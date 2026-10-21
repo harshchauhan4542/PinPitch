@@ -56,19 +56,18 @@
     <!-- WELCOME / ONBOARDING -->
     <section class="view" id="view-welcome" hidden>
       <div class="welcome">
-        <p class="eyebrow">Welcome</p>
-        <h1 class="display view-title">Let's set up your messages.</h1>
-        <p class="view-sub">Every message is written from these details, and only these. You can change them any time.</p>
+        <h1 class="display view-title">Tell us about your work</h1>
+        <p class="view-sub">We use this to write each outreach message for you. You can change it any time in Message settings.</p>
         <form id="welcome-form" class="card form-card" autocomplete="off">
-          <div class="field-grid">
-            <div class="field"><label for="w-my_name">Your name</label><input id="w-my_name" name="my_name" required maxlength="80"></div>
-            <div class="field"><label for="w-my_city">Your city</label><input id="w-my_city" name="my_city" placeholder="Bhiwani, Haryana" maxlength="120"><p class="field-help">Businesses in your city are told you're local.</p></div>
-            <div class="field span2"><label for="w-my_services">What you offer</label><input id="w-my_services" name="my_services" maxlength="300"></div>
-            <div class="field span2"><label for="w-offer">Your free offer</label><input id="w-offer" name="offer" maxlength="300"><p class="field-help">Read as "I can make you …". A concrete free sample gets more replies than a pitch.</p></div>
-            <div class="field"><label for="w-portfolio_link">Portfolio link <span class="opt">(optional)</span></label><input id="w-portfolio_link" name="portfolio_link" placeholder="https://" maxlength="300"></div>
-            <div class="field"><label for="w-language">Message language</label><select id="w-language" name="language"></select></div>
-          </div>
-          <div class="row-actions"><button class="btn btn-ink btn-big" type="submit">Save and find businesses</button><a class="btn-text" href="#overview" id="welcome-skip">Skip for now</a></div>
+          <div class="field"><label for="w-my_services">What do you offer?</label>
+            <textarea id="w-my_services" name="my_services" required maxlength="300" rows="2" placeholder="Websites for local businesses, redesigns, Google Maps setup"></textarea></div>
+          <div class="field"><label for="w-message_notes">What should every message include? <span class="opt">(optional)</span></label>
+            <textarea id="w-message_notes" name="message_notes" maxlength="500" rows="3" placeholder="A free homepage mock-up before they pay anything. Websites ready in 5 days. Prices start at ₹4,999."></textarea>
+            <p class="field-help">Offers, prices, delivery time, anything true you want owners to know.</p></div>
+          <div class="field"><label for="w-portfolio_link">Portfolio link <span class="opt">(optional)</span></label>
+            <input id="w-portfolio_link" name="portfolio_link" inputmode="url" autocomplete="url" placeholder="https://yourportfolio.com" maxlength="300">
+            <p class="field-help">Added at the end of every message. Leave it empty if you don't have one yet.</p></div>
+          <div class="row-actions"><button class="btn btn-ink btn-big" type="submit">Continue to find businesses</button></div>
         </form>
       </div>
     </section>
@@ -222,6 +221,7 @@
             <div class="field"><label for="s-my_name">Your name</label><input id="s-my_name" name="my_name" maxlength="80"></div>
             <div class="field"><label for="s-my_business">Studio name <span class="opt">(optional)</span></label><input id="s-my_business" name="my_business" maxlength="120"></div>
             <div class="field span2"><label for="s-my_services">What you offer</label><input id="s-my_services" name="my_services" maxlength="300"></div>
+            <div class="field span2"><label for="s-message_notes">What every message should include <span class="opt">(optional)</span></label><textarea id="s-message_notes" name="message_notes" maxlength="500" rows="3" placeholder="A free homepage mock-up before they pay anything. Websites ready in 5 days."></textarea><p class="field-help">Offers, prices, delivery time: anything true you want owners to know.</p></div>
             <div class="field span2"><label for="s-offer">Your free offer</label><input id="s-offer" name="offer" maxlength="300"><p class="field-help">Read as "I can make you …".</p></div>
             <div class="field"><label for="s-my_city">Your city</label><input id="s-my_city" name="my_city" maxlength="120"><p class="field-help">Messages to businesses in your city say you're local.</p></div>
             <div class="field"><label for="s-portfolio_link">Portfolio link</label><input id="s-portfolio_link" name="portfolio_link" placeholder="https://" maxlength="300"></div>
