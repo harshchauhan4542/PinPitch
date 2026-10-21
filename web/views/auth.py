@@ -47,7 +47,7 @@ def send_verification(user):
 def signup():
     if current_user():
         return redirect("/app")
-    plan = request.args.get("plan", "") if request.args.get("plan") in plans.PAID else ""
+    plan = request.args.get("plan", "") if request.args.get("plan") in plans.PAID and Config.billing_enabled() else ""
     interval = request.args.get("interval", "monthly") if request.args.get("interval") in plans.INTERVALS else "monthly"
     if request.method == "GET":
         return render_template("auth/signup.html", plan=plan, interval=interval, email=request.args.get("email", ""))

@@ -4,7 +4,7 @@
 {% block body %}
 <div class="auth-grid">
   <main class="auth-main">
-    <a class="logo" href="/">{% include "_logo.html" %}<span>{{ brand }}</span></a>
+    <a class="logo" href="/">{% include "_logo.html" %}</a>
     <div class="auth-card">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for cat, m in messages %}<p class="notice notice-{{ 'ok' if cat == 'ok' else 'error' }}" role="alert">{{ m }}</p>{% endfor %}

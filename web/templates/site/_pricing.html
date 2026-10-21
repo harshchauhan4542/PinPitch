@@ -20,14 +20,19 @@
        data-yearly="{% if p.price_monthly %}Billed {{ p.price_yearly|inr }} once a year.{% else %}No card needed.{% endif %}">
       {% if p.price_monthly %}Billed monthly. Cancel any time.{% else %}No card needed.{% endif %}</p>
     {% set dest = ('/app#billing?plan=' ~ p.id ~ '&interval=monthly') if user else ('/signup?plan=' ~ p.id ~ '&interval=monthly') %}
+    {% if p.id != 'free' and not config.billing_enabled() %}
+    <span class="btn btn-block btn-line" aria-disabled="true">Coming soon</span>
+    {% else %}
     <a class="btn btn-block {% if p.id == 'pro' %}btn-accent{% elif p.id == 'free' %}btn-line{% else %}btn-ink{% endif %}"
        href="{{ '/app' if (user and p.id == 'free') else ('/signup' if p.id == 'free' else dest) }}"
        {% if p.id != 'free' %}data-plan-link="{{ p.id }}" data-base="{{ '/app#billing' if user else '/signup' }}"{% endif %}>
       {% if p.id == 'free' %}Start free{% else %}Choose {{ p.name }}{% endif %}</a>
+    {% endif %}
     <ul class="plan-list">
       {% for h in p.highlights %}<li>{{ h }}</li>{% endfor %}
     </ul>
   </article>
   {% endfor %}
 </div>
+{% if not config.billing_enabled() %}<p class="plans-note early"><b>Early access:</b> paid plans open soon. Want Pro free while we're starting out? Email <a href="mailto:{{ legal.email }}">{{ legal.email }}</a>.</p>{% endif %}
 <p class="plans-note">Prices in Indian rupees, plus GST where applicable. A lead is a new business saved with its website check and message. Repeat searches and duplicates are free.</p>

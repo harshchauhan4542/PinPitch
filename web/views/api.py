@@ -75,6 +75,7 @@ def me():
         "usage": repo.usage_summary(),
         "map": {"tiles": Config.MAP_TILE_URL, "attribution": Config.MAP_ATTRIBUTION},
         "brand": Config.BRAND,
+        "contact": Config.CONTACT_EMAIL,
         "needs_verification": Config.REQUIRE_EMAIL_VERIFICATION and user.email_verified_at is None,
     })
 

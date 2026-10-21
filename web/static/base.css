@@ -113,8 +113,8 @@ kbd { font: 600 11.5px var(--ui); border: 1px solid currentColor; border-radius:
 .notice-warn { background: var(--warn-bg); color: var(--warn-ink); border-color: #F1DE9F; }
 
 /* ---------- logo ---------- */
-.logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
-.logo-mark { width: 28px; height: 28px; flex: none; }
+.logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: var(--ink); font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+.logo-mark, .logo-word { height: 34px; width: auto; flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

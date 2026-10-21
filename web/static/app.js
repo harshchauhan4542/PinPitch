@@ -1212,6 +1212,7 @@
       let btn;
       if (isCur) btn = `<button class="btn btn-line btn-block" type="button" disabled>Current plan</button>`;
       else if (p.id === "free") btn = sub && !sub.cancel_at_period_end && b.can_manage ? `<button class="btn btn-line btn-block" type="button" data-cancel>Move to Free</button>` : `<button class="btn btn-line btn-block" type="button" disabled>Free</button>`;
+      else if (!b.billing_enabled) btn = `<button class="btn btn-line btn-block" type="button" disabled>Coming soon</button>`;
       else if (!b.can_manage) btn = `<button class="btn btn-line btn-block" type="button" disabled>Ask the owner</button>`;
       else {
         const up = ["free", "solo", "pro", "business"].indexOf(p.id) > ["free", "solo", "pro", "business"].indexOf(cur.id);
@@ -1225,7 +1226,8 @@
     $("#view-billing").innerHTML = `
       <h1 class="display view-title">Plan and billing</h1>
       <p class="view-sub">Usage resets on ${esc(u.resets_on)}. Repeat searches and duplicates are never counted.</p>
-      ${wantPlan && wantPlan !== cur.id && b.can_manage ? `<div class="banner info" style="margin:0 0 16px"><p>You picked the <b>${esc(wantPlan)}</b> plan (${esc(iv)}). Continue to payment when you're ready.</p>
+      ${!b.billing_enabled ? `<div class="banner info" style="margin:0 0 16px"><p><b>Early access:</b> paid plans open soon. Want Pro free while we're starting out? Email <a href="mailto:${esc(state.me.contact || "")}">${esc(state.me.contact || "us")}</a>.</p></div>` : ""}
+      ${b.billing_enabled && wantPlan && wantPlan !== cur.id && b.can_manage ? `<div class="banner info" style="margin:0 0 16px"><p>You picked the <b>${esc(wantPlan)}</b> plan (${esc(iv)}). Continue to payment when you're ready.</p>
         <button class="btn btn-ink btn-small" type="button" data-choose="${esc(wantPlan)}">Continue to payment</button></div>` : ""}
       <div class="stack">
         <section class="card set-group" style="padding-bottom:22px">
@@ -1243,7 +1245,7 @@
             <button type="button" class="seg" data-iv="yearly" aria-pressed="${iv === "yearly"}">Yearly, 2 months free</button>
           </div>
           <div class="app-plans">${b.plans.map(card).join("")}</div>
-          <p class="field-help" style="margin-top:12px">Payments by UPI Autopay, card or net banking through Razorpay. Prices in INR, GST extra where applicable. <a href="/refunds" target="_blank">Refund policy</a></p>
+          <p class="field-help" style="margin-top:12px" ${b.billing_enabled ? "" : "hidden"}>Payments by UPI Autopay, card or net banking through Razorpay. Prices in INR, GST extra where applicable. <a href="/refunds" target="_blank">Refund policy</a></p>
         </section>
       </div>`;
   }

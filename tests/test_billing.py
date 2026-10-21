@@ -114,3 +114,15 @@ def test_comped_plans_survive_webhooks(client, rzp):
     db.commit()
     billing.sync_workspace_plan(ws)
     assert ws.plan == "business"
+
+
+def test_payments_off_mode_shows_coming_soon(client, monkeypatch):
+    from web.config import Config
+    monkeypatch.setattr(Config, "RAZORPAY_KEY_ID", "")
+    html = client.get("/pricing").data.decode()
+    assert "Coming soon" in html and "Early access" in html and "Choose Pro" not in html
+    client.signup("a@example.com")
+    b = client.json("GET", "/api/billing").json
+    assert b["billing_enabled"] is False
+    r = client.json("POST", "/api/billing/checkout", {"plan": "pro", "interval": "monthly"})
+    assert r.status_code == 400 and "aren't set up" in r.json["error"]

@@ -11,7 +11,7 @@
 <div class="shell">
   <aside class="side" id="side">
     <div class="side-top">
-      <a class="logo" href="#overview">{% include "_logo.html" %}<span>{{ brand }}</span></a>
+      <a class="logo" href="#overview">{% include "_logo.html" %}</a>
       <button class="side-close" type="button" id="side-close" aria-label="Close menu">&times;</button>
     </div>
     <nav class="side-nav" aria-label="App">
@@ -39,7 +39,7 @@
   <div class="main-col">
     <header class="topbar">
       <button class="menu-btn" type="button" id="menu-btn" aria-label="Open menu" aria-controls="side" aria-expanded="false"><span></span><span></span><span></span></button>
-      <a class="logo logo-small" href="#overview">{% include "_logo.html" %}<span>{{ brand }}</span></a>
+      <a class="logo logo-small" href="#overview" aria-label="{{ brand }}">{% include "_logo.html" %}</a>
       <div class="today" id="today" title="WhatsApp messages you marked as sent today">
         <span class="today-num" id="today-num">0</span><span class="today-label">of <span id="today-target">15</span> sent today</span>
       </div>
