@@ -31,6 +31,13 @@ CODE_ERRORS = {
     "expired": "That code has expired. We've sent you a new one.",
     "locked": "Too many wrong tries for that code. We've sent you a new one.",
 }
+CODE_ERRORS_UNSENT = {
+    "expired": "That code has expired, and we couldn't email a new one just now. Press \"send a new code\" "
+               "in a minute.",
+    "locked": "Too many wrong tries for that code, and we couldn't email a new one just now. Press \"send a new "
+              "code\" in a minute.",
+}
+SEND_FAILED = "We couldn't send the email just now. Please try again in a minute."
 
 
 def safe_next(target, default="/app"):
@@ -71,6 +78,10 @@ def create_account(name, email, password):
 
 def send_verify_code(user):
     return mailer.verify_code(user, issue_code(user, "verify"))
+
+
+def send_reset_code(user):
+    return mailer.reset_code(user, issue_code(user, "reset"))
 
 
 # ---------- sign up ----------
@@ -133,10 +144,10 @@ def verify_email():
                                error="Too many tries. Wait a while, then ask for a new code."), 429
     result = check_code(user, "verify", request.form.get("code"))
     if result != "ok":
-        if result in ("expired", "locked"):
-            send_verify_code(user)
-        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES,
-                               error=CODE_ERRORS[result]), 400
+        msg = CODE_ERRORS[result]
+        if result in ("expired", "locked") and not send_verify_code(user):
+            msg = CODE_ERRORS_UNSENT[result]
+        return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES, error=msg), 400
     user.email_verified_at = utcnow()
     db.commit()
     mailer.welcome(user)
@@ -161,7 +172,7 @@ def resend_code():
             return {"error": msg}, 429
         return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES, error=msg), 429
     if not send_verify_code(user):
-        msg = "We couldn't send the email just now. Please try again in a minute."
+        msg = SEND_FAILED
         if api:
             return {"error": msg}, 502
         return render_template("auth/verify.html", email=user.email, minutes=CODE_MINUTES, error=msg), 502
@@ -209,7 +220,8 @@ def login():
                                email=email, next=nxt), 401
     login_user(user)
     if needs_verification(user) and seconds_until_resend(user, "verify") == 0:
-        send_verify_code(user)  # they come back unconfirmed: send a fresh code
+        if not send_verify_code(user):  # they come back unconfirmed: send a fresh code
+            flash("We couldn't send your code just now. Press \"send a new code\" in a minute.", "error")
     return redirect(home_for(user, nxt))
 
 
@@ -242,10 +254,14 @@ def forgot():
     email = _email(request.form.get("email"))
     if not _valid_email(email):
         return render_template("auth/forgot.html", email=email, error="Enter the email you signed up with."), 400
-    if not limited(f"forgot-ip:{client_ip()}", 10, 3600) and not limited(f"forgot:{email}", 5, 3600):
-        user = db.scalar(select(User).where(func.lower(User.email) == email))
-        if user and seconds_until_resend(user, "reset") == 0:
-            mailer.reset_code(user, issue_code(user, "reset"))
+    if limited(f"forgot-ip:{client_ip()}", 10, 3600) or limited(f"forgot:{email}", 5, 3600):
+        return render_template("auth/forgot.html", email=email,
+                               error="We've sent several codes already. Check your Spam folder, or try again "
+                                     "in an hour."), 429
+    user = db.scalar(select(User).where(func.lower(User.email) == email))
+    # A code sent in the last minute still works, so a second press doesn't send another.
+    if user and seconds_until_resend(user, "reset") == 0 and not send_reset_code(user):
+        return render_template("auth/forgot.html", email=email, error=SEND_FAILED), 502
     # Same next step whether or not the account exists, so this can't be used to find out who has one.
     session["reset_email"] = email
     return redirect(url_for("auth.reset"))
@@ -269,8 +285,8 @@ def reset():
     result = check_code(user, "reset", request.form.get("code")) if user else "wrong"
     if result != "ok":
         msg = CODE_ERRORS[result]
-        if result in ("expired", "locked") and user:
-            mailer.reset_code(user, issue_code(user, "reset"))
+        if result in ("expired", "locked") and user and not send_reset_code(user):
+            msg = CODE_ERRORS_UNSENT[result]
         return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES, error=msg), 400
     user.password_hash = hash_password(password)
     user.has_password = True
@@ -296,7 +312,11 @@ def reset_resend():
     if wait:
         return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES,
                                error=f"Please wait {wait} seconds before asking for another code."), 429
-    if user and not limited(f"forgot:{email}", 5, 3600):
-        mailer.reset_code(user, issue_code(user, "reset"))
+    if limited(f"forgot:{email}", 5, 3600):
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES,
+                               error="We've sent several codes already. Check your Spam folder, or try again "
+                                     "in an hour."), 429
+    if user and not send_reset_code(user):
+        return render_template("auth/reset.html", email=email, minutes=CODE_MINUTES, error=SEND_FAILED), 502
     flash(f"If an account exists for {email}, a new code is on its way.", "ok")
     return redirect(url_for("auth.reset"))

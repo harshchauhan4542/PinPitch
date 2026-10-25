@@ -1,4 +1,5 @@
 """Sign up with an email code, sign in, sign out, password reset with a code, and where each person lands."""
+import re
 from datetime import timedelta
 
 from conftest import SENT_MAIL, last_code
@@ -212,3 +213,45 @@ def test_plan_grant_gives_solo(make_client, monkeypatch):
     assert me["plan"]["id"] == "solo" and me["plan"]["leads"] == 120
     db.remove()
     assert db.query(Workspace).one().comped is True
+
+
+def test_an_earlier_code_still_works_after_a_new_one_is_sent(client):
+    _signup_form(client, "a@example.com")
+    first = last_code("a@example.com")
+    row = db.query(Token).filter_by(purpose="verify").one()
+    row.created_at = utcnow() - timedelta(minutes=2)
+    db.commit()
+    client.page("/verify-email")
+    assert client.c.post("/verify-email/resend", data={"csrf_token": client.csrf}).status_code == 302
+    # The first email arrived late and the person types its code: it still works, once.
+    r = client.c.post("/verify-email", data={"code": first, "csrf_token": client.csrf})
+    assert r.status_code == 302 and r.headers["Location"] == "/app#welcome"
+    assert db.query(Token).filter_by(purpose="verify", used_at=None).count() == 0
+
+
+def test_failed_reset_email_is_reported(client, monkeypatch):
+    client.signup("a@example.com")
+    from web import mailer
+    monkeypatch.setattr(mailer, "send", lambda *a: False)
+    c = client.c
+    c.post("/signout", data={"csrf_token": client.csrf})
+    page = c.get("/forgot")
+
+    token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+    r = c.post("/forgot", data={"email": "a@example.com", "csrf_token": token})
+    assert r.status_code == 502 and b"couldn" in r.data
+
+
+def test_mailer_retries_a_failed_send(monkeypatch):
+    from web import mailer
+    calls = []
+
+    def flaky(*a):
+        calls.append(a)
+        if len(calls) < 2:
+            raise OSError("connection reset")
+
+    monkeypatch.setattr(Config, "MAIL_PROVIDER", "smtp")
+    monkeypatch.setattr(mailer, "_send_smtp", flaky)
+    monkeypatch.setattr(mailer.time, "sleep", lambda s: None)
+    assert mailer.send("a@example.com", "s", "<p>h</p>", "t") is True and len(calls) == 2

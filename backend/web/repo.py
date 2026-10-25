@@ -75,7 +75,7 @@ class WorkspaceRepo:
         self.s = session
         self.ws = workspace
         self.wid = workspace.id
-        self.plan = plans.get(workspace.plan)
+        self.plan = plans.for_workspace(workspace)
 
     def commit(self):
         self.s.commit()

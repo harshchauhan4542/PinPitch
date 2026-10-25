@@ -11,8 +11,9 @@ import html as htmllib
 import logging
 import re
 import smtplib
+import time
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid, parseaddr
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from urllib.parse import urlparse
 
 import requests
@@ -22,6 +23,7 @@ from . import plans
 from .config import Config
 
 log = logging.getLogger("mail")
+SEND_ATTEMPTS = 3
 
 
 def _context(user, **extra):
@@ -45,43 +47,63 @@ def _text_version(html):
 
 
 def send(to, subject, html, text):
-    """Send one email. Returns True on success; failures are logged, never raised."""
+    """Send one email. Returns True on success; failures are logged, never raised.
+    A failed send is tried again (a dropped connection or a busy mail server is usually temporary)."""
     provider = Config.MAIL_PROVIDER
     if provider == "console":
         log.warning("EMAIL (console mode, not sent) to=%s subject=%s\n%s", to, subject, text)
         return True
-    try:
-        if provider == "resend":
-            resp = requests.post("https://api.resend.com/emails", timeout=15,
-                                 headers={"Authorization": f"Bearer {Config.RESEND_API_KEY}"},
-                                 json={"from": Config.MAIL_FROM, "to": [to], "subject": subject, "html": html,
-                                       "text": text, "reply_to": Config.CONTACT_EMAIL})
-            if resp.status_code >= 300:
-                log.error("resend failed %s: %s", resp.status_code, resp.text[:300])
-                return False
-        elif provider == "smtp":
-            name, addr = parseaddr(Config.MAIL_FROM)
-            msg = EmailMessage()
-            msg["From"] = formataddr((name or Config.BRAND, addr or Config.SMTP_USER))
-            msg["To"] = to
-            msg["Subject"] = subject
-            msg["Reply-To"] = Config.CONTACT_EMAIL
-            msg["Message-ID"] = make_msgid(domain=(addr or Config.SMTP_USER).split("@")[-1])
-            msg.set_content(text)
-            msg.add_alternative(html, subtype="html")
-            with smtplib.SMTP(Config.SMTP_HOST, Config.SMTP_PORT, timeout=20) as smtp:
-                smtp.starttls()
-                if Config.SMTP_USER:
-                    smtp.login(Config.SMTP_USER, Config.SMTP_PASSWORD.replace(" ", ""))
-                smtp.send_message(msg)
-        else:
-            log.error("unknown MAIL_PROVIDER %r", provider)
-            return False
-        log.info("email sent to=%s subject=%s", to, subject)
-        return True
-    except Exception:
-        log.exception("email to %s failed", to)
+    if provider not in ("resend", "smtp"):
+        log.error("unknown MAIL_PROVIDER %r", provider)
         return False
+    for attempt in range(1, SEND_ATTEMPTS + 1):
+        try:
+            if provider == "resend":
+                _send_resend(to, subject, html, text)
+            else:
+                _send_smtp(to, subject, html, text)
+            log.info("email sent to=%s subject=%s attempt=%s", to, subject, attempt)
+            return True
+        except Exception:
+            log.exception("email to %s failed (attempt %s of %s)", to, attempt, SEND_ATTEMPTS)
+            if attempt < SEND_ATTEMPTS:
+                time.sleep(attempt)
+    return False
+
+
+def _send_resend(to, subject, html, text):
+    resp = requests.post("https://api.resend.com/emails", timeout=15,
+                         headers={"Authorization": f"Bearer {Config.RESEND_API_KEY}"},
+                         json={"from": Config.MAIL_FROM, "to": [to], "subject": subject, "html": html,
+                               "text": text, "reply_to": Config.CONTACT_EMAIL})
+    if resp.status_code >= 300:
+        raise RuntimeError(f"resend returned {resp.status_code}: {resp.text[:300]}")
+
+
+def _send_smtp(to, subject, html, text):
+    name, addr = parseaddr(Config.MAIL_FROM)
+    msg = EmailMessage()
+    msg["From"] = formataddr((name or Config.BRAND, addr or Config.SMTP_USER))
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg["Reply-To"] = Config.CONTACT_EMAIL
+    msg["Date"] = formatdate(localtime=False)
+    msg["Message-ID"] = make_msgid(domain=(addr or Config.SMTP_USER).split("@")[-1])
+    msg.set_content(text)
+    msg.add_alternative(html, subtype="html")
+    # Port 465 is SSL from the start; anything else (587) upgrades with STARTTLS.
+    if Config.SMTP_PORT == 465:
+        smtp = smtplib.SMTP_SSL(Config.SMTP_HOST, Config.SMTP_PORT, timeout=15)
+    else:
+        smtp = smtplib.SMTP(Config.SMTP_HOST, Config.SMTP_PORT, timeout=15)
+    with smtp:
+        if Config.SMTP_PORT != 465:
+            smtp.starttls()
+        if Config.SMTP_USER:
+            smtp.login(Config.SMTP_USER, Config.SMTP_PASSWORD.replace(" ", ""))
+        refused = smtp.send_message(msg)
+    if refused:
+        raise RuntimeError(f"recipient refused: {refused}")
 
 
 def _send_template(user, template, subject, **extra):

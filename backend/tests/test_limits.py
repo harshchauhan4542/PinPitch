@@ -104,3 +104,36 @@ def test_rewrite_limit(client, mock_google, monkeypatch):
     db.commit()
     r = client.json("POST", f"/api/leads/{lead_id}/redraft")
     assert r.status_code == 402
+
+
+def test_admin_sets_custom_limits_for_one_user(client, make_client):
+    from web.database import db
+    from web.models import User, Workspace
+    client.signup("someone@example.com")
+    client.verify()
+    other = make_client()
+    other.signup("other@example.com")
+    other.verify()
+    ws = db.get(Workspace, db.query(User).filter_by(email="someone@example.com").one().current_workspace_id)
+
+    admin = make_client()
+    admin.signup("admin@example.com")
+    admin.verify()
+    assert b"Set limits" in admin.get("/admin/").data
+    page = admin.get(f"/admin/workspaces/{ws.id}/limits")
+    assert page.status_code == 200 and b"New leads per month" in page.data
+    r = admin.form(f"/admin/workspaces/{ws.id}/limits",
+                   {"leads": "500", "max_per_search": "999", "rewrites": "", "languages": "Hindi"})
+    assert r.status_code == 302
+    db.expire_all()
+    assert db.get(Workspace, ws.id).limits == {"leads": 500, "max_per_search": 200, "languages": ["Hindi"]}
+
+    plan = client.json("GET", "/api/me").json["plan"]
+    assert plan["leads"] == 500 and plan["max_per_search"] == 200 and plan["custom"] is True
+    assert plan["rewrites"] == 20 and plan["languages"] == ["Hindi"]  # blank kept the plan's value
+    assert other.json("GET", "/api/me").json["plan"]["leads"] == 20  # nobody else changes
+
+    # Customers can't reach it, and "Use plan limits again" clears the overrides
+    assert client.form(f"/admin/workspaces/{ws.id}/limits", {"leads": "9999"}).status_code == 403
+    admin.form(f"/admin/workspaces/{ws.id}/limits", {"action": "reset"})
+    assert client.json("GET", "/api/me").json["plan"]["leads"] == 20

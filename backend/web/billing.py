@@ -135,7 +135,7 @@ def apply_entity(entity):
 def summary(ws):
     sub = live_subscription(ws.id)
     repo = WorkspaceRepo(db, ws)
-    plan = plans.get(ws.plan)
+    plan = plans.for_workspace(ws)
     return {
         "plan": plans.as_dict(plan),
         "interval": ws.plan_interval,

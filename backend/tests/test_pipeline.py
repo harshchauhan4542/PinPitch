@@ -174,3 +174,30 @@ def test_message_shapes_vary_and_fit_the_business():
     assert "message 29" in drafter.build_prompt(no_site, settings)  # recent messages are shown to avoid copying them
     settings["past_work"] = "2 clinics"
     assert any(drafter._build(no_site, settings)[1] == "proof" for _ in range(200))
+
+
+def test_only_businesses_without_a_website_become_leads(client, mock_google):
+    client.signup("a@example.com")
+    mock_google["results"] = (
+        fake_places(2, prefix="none")
+        + fake_places(2, prefix="site", phone_start=9876600000, website="https://realgym.in")
+        + fake_places(1, prefix="fb", phone_start=9876700000, website="https://www.facebook.com/somegym")
+        + fake_places(1, prefix="ig", phone_start=9876800000, website="instagram.com/somegym")
+    )
+    sid = _create(client, wanted=10)
+    assert jobs.run(sid) == "done"
+    leads = client.json("GET", "/api/leads").json["leads"]
+    assert sorted(lead["place_id"] for lead in leads) == ["fb0", "ig0", "none0", "none1"]
+    log = " ".join(e["msg"] for e in client.json("GET", f"/api/searches/{sid}").json["log"])
+    assert "2 left out because they already have one" in log
+
+
+def test_has_own_website():
+    from engine import audit
+    assert not audit.has_own_website("")
+    assert not audit.has_own_website(None)
+    assert not audit.has_own_website("https://m.facebook.com/x")
+    assert not audit.has_own_website("https://linktr.ee/x")
+    assert not audit.has_own_website("https://shop.business.site/")
+    assert audit.has_own_website("https://www.realgym.in/")
+    assert audit.has_own_website("realgym.in")

@@ -20,7 +20,6 @@ message each owner on WhatsApp in one tap. Built for freelance web designers in 
 | New leads per month | 20 | 120 |
 | Businesses per search | 10 | 30 |
 | Languages | English | English, Hindi, Hinglish |
-| Google mobile speed score | – | ✓ |
 
 All limits live in `backend/web/plans.py`. Until Razorpay is set up, Solo shows "Coming soon" and you can give it to
 users for free from `/admin`.

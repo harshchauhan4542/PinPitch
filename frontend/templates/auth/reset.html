@@ -2,7 +2,7 @@
 {% block title %}Reset your password · {{ brand }}{% endblock %}
 {% block card %}
 <h1 class="display auth-title">Enter your code</h1>
-<p class="auth-sub">If an account exists for <strong>{{ email }}</strong>, we've emailed it a 6-digit code. It works for {{ minutes }} minutes.</p>
+<p class="auth-sub">If an account exists for <strong>{{ email }}</strong>, we've emailed it a 6-digit code. It works for {{ minutes }} minutes, and so does any code we sent you before it.</p>
 <form method="post" action="/reset" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="field"><label for="code">Code</label>
@@ -14,7 +14,7 @@
 </form>
 <div class="code-help">
   <form method="post" action="/reset/resend"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <span>Didn't get it? Check Spam, or</span> <button class="btn-text" type="submit">send a new code</button></form>
+    <span>Didn't get it? It can take a minute. Check Spam and Promotions, or</span> <button class="btn-text" type="submit">send a new code</button></form>
   <p><a href="/forgot">Use a different email</a> · <a href="/login">Back to sign in</a></p>
 </div>
 {% endblock %}

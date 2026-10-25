@@ -15,16 +15,15 @@ FAQ = [
     ("Where do the businesses come from?",
      "From Google Maps listings for the type of business and area you choose. You can search a whole city, or pick "
      "an exact spot on the map with a radius and pincode."),
-    ("How does it know a website has problems?",
-     "It opens each business's website and checks for things an owner would care about: no website at all, only a "
-     "Facebook or Justdial page, a broken or parked site, no mobile layout, no HTTPS, an old copyright year, no "
-     "WhatsApp button, and more. The Solo plan also gets Google's mobile speed score."),
+    ("Which businesses does it find?",
+     "Only businesses with no website of their own: nothing listed on Google Maps, or just a Facebook, Instagram, "
+     "Justdial or similar page. Businesses that already have a website are left out, so every lead needs one."),
     ("Will the messages sound like a bot?",
      "They're written to sound like one person writing to one business: short, polite, and based only on true facts "
      "about that business. Every message is yours to edit before you send it. They can be written in English, Hindi "
      "or Hinglish."),
     ("What counts as a lead?",
-     "A new business saved to your list with its website check and a written message. Businesses already in your "
+     "A new business without a website, saved to your list with a written message. Businesses already in your "
      "list, ones without a phone number, and repeat searches are never counted."),
     ("Can I cancel any time?",
      "Yes. Cancel from Billing and you keep your plan until the end of the period you paid for, then move to Free. "

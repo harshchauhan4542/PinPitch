@@ -67,7 +67,7 @@
   }
   function fail(e) {
     if (e?.data?.upgrade) return toast(e.message, true, { href: "#billing", text: "See plans" });
-    if (e?.data?.verify) return toast(e.message, true, { href: "#account", text: "Resend link" });
+    if (e?.data?.verify) return toast(e.message, true, { href: "/verify-email", text: "Enter your code" });
     toast(e.message || String(e), true);
   }
 
@@ -141,8 +141,8 @@
     const b = $("#banner");
     if (state.me?.needs_verification) {
       b.className = "banner";
-      b.innerHTML = `<p>Confirm your email to start searching. We sent a link to <b>${esc(state.me.user.email)}</b>.</p>
-        <button class="btn btn-small btn-line" type="button" id="resend-verify">Resend link</button>`;
+      b.innerHTML = `<p>Confirm your email to start searching. We sent a 6-digit code to <b>${esc(state.me.user.email)}</b>.</p>
+        <button class="btn btn-small btn-line" type="button" id="resend-verify">Send a new code</button>`;
       b.hidden = false;
       $("#resend-verify").addEventListener("click", resendVerification);
     } else {
@@ -155,6 +155,7 @@
       const r = await api("/verify-email/resend", { method: "POST" });
       if (r.verified) { state.me.needs_verification = false; renderBanner(); return toast("Your email is already confirmed."); }
       toast("Sent. Check your inbox and spam folder.");
+      setTimeout(() => { location.href = "/verify-email"; }, 1200);
     } catch (e) { fail(e); }
   }
 
@@ -234,7 +235,7 @@
     try { searches = (await api("/api/searches")).searches.slice(0, 5); } catch (e) { fail(e); }
     const t = s.totals;
     const steps = [
-      { done: !me.needs_verification, html: `<span class="st-text">Confirm your email address</span>${me.needs_verification ? `<button class="btn btn-small btn-line" type="button" data-ov="resend">Resend link</button>` : ""}` },
+      { done: !me.needs_verification, html: `<span class="st-text">Confirm your email address</span>${me.needs_verification ? `<button class="btn btn-small btn-line" type="button" data-ov="resend">Send a new code</button>` : ""}` },
       { done: s.profile_ready && me.workspace.onboarded, html: `<span class="st-text">Tell us what you offer and what messages should include</span><a class="btn btn-small btn-line" href="#welcome">Set up</a>` },
       { done: s.searches > 0, html: `<span class="st-text">Run your first search</span><a class="btn btn-small btn-line" href="#find">Find businesses</a>` },
       { done: t.contacted > 0, html: `<span class="st-text">Send your first message</span><a class="btn btn-small btn-line" href="#send">Start sending</a>` },
@@ -1154,7 +1155,7 @@
 
   const SETTING_FIELDS = ["my_name", "my_business", "my_services", "message_notes", "offer", "my_city", "portfolio_link", "language",
     "past_work", "proof", "price_from", "delivery_time", "experience", "included", "difference",
-    "daily_send_target", "followup_after_days", "link_style", "country_code", "region_code", "skip_ok_sites"];
+    "daily_send_target", "followup_after_days", "link_style", "country_code", "region_code"];
 
   async function loadSettings() {
     let data;
@@ -1333,7 +1334,7 @@
           <form class="inline-form" id="acct-form" style="margin-top:0"><label class="sr-only" for="acct-name-in">Your name</label>
             <input class="input" id="acct-name-in" value="${esc(u.name)}" maxlength="120" placeholder="Your name"><button class="btn btn-line" type="submit">Save name</button></form>
           <p class="field-help" style="margin-top:12px">The name and details used in your messages are in <a href="#settings">Message settings</a>. Answer the optional "Your work" questions there to make every message more specific.</p>
-          <p class="field-help" style="margin-top:12px">Email: ${esc(u.email)} ${u.verified ? `<span class="pill pill-ok">Confirmed</span>` : `<span class="pill pill-warn">Not confirmed</span> <button class="btn-text" type="button" id="acct-resend">Resend link</button>`}</p>
+          <p class="field-help" style="margin-top:12px">Email: ${esc(u.email)} ${u.verified ? `<span class="pill pill-ok">Confirmed</span>` : `<span class="pill pill-warn">Not confirmed</span> <button class="btn-text" type="button" id="acct-resend">Send a new code</button>`}</p>
         </section>
         ${u.google ? `<section class="card set-group" style="padding-bottom:20px"><h2>Google sign-in</h2>
           <p class="set-help" style="margin-top:-6px">Connected. You can sign in with "Continue with Google" using ${esc(u.email)}.</p></section>` : ""}

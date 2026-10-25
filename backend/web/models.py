@@ -58,6 +58,7 @@ class Workspace(Base):
     plan: Mapped[str] = mapped_column(String(20), default="free")
     plan_interval: Mapped[str] = mapped_column(String(10), default="monthly")
     comped: Mapped[bool] = mapped_column(Boolean, default=False)  # plan given by an admin, not billed
+    limits: Mapped[dict] = mapped_column(JSON, default=dict)  # admin overrides of the plan's limits (plans.LIMITS)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at = mapped_column(UTCDateTime, default=utcnow)

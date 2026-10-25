@@ -89,7 +89,7 @@ def clean(updates, plan):
 
 
 def save(session, workspace, updates):
-    plan = plans.get(workspace.plan)
+    plan = plans.for_workspace(workspace)
     current = load(workspace)
     current.update(clean(updates, plan))
     workspace.settings = current

@@ -109,7 +109,8 @@ def _find_candidates(job, search):
     if bbox:
         job.say(f"Covering all of {search['areas'][0]} in {len(queries)} parts to get past Google's 60-per-search limit.")
 
-    stats = {"found": 0, "duplicates": 0, "skipped": 0, "outside": 0, "calls": search.get("places_calls") or 0}
+    stats = {"found": 0, "duplicates": 0, "skipped": 0, "outside": 0, "has_website": 0,
+             "calls": search.get("places_calls") or 0}
     candidates, seen_ids, seen_phones = [], set(), set()
     pages = [0] * len(queries)
     done = [False] * len(queries)
@@ -155,6 +156,9 @@ def _find_candidates(job, search):
                     continue
                 if p["status"] != "OPERATIONAL":
                     stats["skipped"] += 1
+                    continue
+                if audit.has_own_website(p["website"]):
+                    stats["has_website"] += 1  # only businesses without a website of their own are leads
                     continue
                 digits = phone.normalise(p["international_phone"], p["national_phone"], cc)
                 if not digits:
@@ -247,7 +251,9 @@ def run_search(job):
                                    finished_at=_now())
                 return "failed"
             job.say(
-                f"Found {stats['found']} places: {len(candidates)} new, {stats['duplicates']} already in your list, "
+                f"Found {stats['found']} places: {len(candidates)} new without a website, "
+                f"{stats['has_website']} left out because they already have one, "
+                f"{stats['duplicates']} already in your list, "
                 f"{stats['skipped']} skipped (no phone, closed, or on your do-not-contact list)"
                 + (f", {stats['outside']} outside your area." if stats["outside"] else ".")
             )

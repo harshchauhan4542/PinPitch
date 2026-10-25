@@ -143,6 +143,18 @@ def _matches(host, domain):
     return host == domain or host.endswith("." + domain)
 
 
+def has_own_website(url):
+    """True if the listing links to a real website of the business's own. A Facebook / Instagram /
+    Linktree / directory page, or a shut-down Google business.site page, doesn't count."""
+    url = (url or "").strip()
+    if not url:
+        return False
+    host = _domain(url)
+    if not host:
+        return False
+    return not any(_matches(host, d) for d in SOCIAL_DOMAINS) and not _matches(host, "business.site")
+
+
 def audit(url):
     result = {
         "site_type": "none", "issues": [], "tech_notes": [], "platform": "",

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Limits for {{ ws.name }} · Admin · {{ brand }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><link rel="stylesheet" href="/static/app.css?v={{ version }}">
+<style>
+  .admin { max-width: 720px; margin: 0 auto; padding: 28px 24px 80px; }
+  .limits-grid { display: grid; grid-template-columns: 1fr 140px; gap: 10px 16px; align-items: center; }
+  .limits-grid .plan-val { grid-column: 1; color: var(--mute); font-size: 13px; margin-top: -6px; }
+  .langs { display: flex; gap: 16px; flex-wrap: wrap; margin: 6px 0 0; }
+</style>{% endblock %}
+{% block body %}
+<div class="admin">
+  <p><a class="btn-text" href="/admin/">&larr; Back to admin</a></p>
+  <h1 class="display" style="margin:8px 0 4px">Limits for {{ ws.name }}</h1>
+  <p class="muted" style="margin:0 0 18px">{{ owner.email if owner else "No owner" }} · {{ base.name }} plan{% if ws.comped %} (comped){% endif %}.
+    Leave a box empty to use the plan's limit. Changes apply from the next search; this month's usage so far still counts.</p>
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, m in messages %}<p class="notice notice-{{ 'ok' if cat == 'ok' else 'error' }}">{{ m }}</p>{% endfor %}{% endwith %}
+  <form class="card" style="padding:20px" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="limits-grid">
+      {% for key, (label, lo, hi) in fields.items() %}
+        <label for="l-{{ key }}"><b>{{ label }}</b></label>
+        <input class="input" id="l-{{ key }}" name="{{ key }}" type="number" min="{{ lo }}" max="{{ hi }}" step="1"
+               value="{{ custom.get(key, '') }}" placeholder="{{ base|attr(key) }}">
+        <span class="plan-val">Plan: {{ base|attr(key) }} · allowed {{ lo }}–{{ hi }}</span><span></span>
+      {% endfor %}
+    </div>
+    <p style="margin:18px 0 0"><b>Message languages</b> <span class="muted">(none ticked = plan's: {{ base.languages|join(", ") }})</span></p>
+    <div class="langs">
+      {% for lang in languages %}<label class="check"><input type="checkbox" name="languages" value="{{ lang }}" {% if lang in custom.get('languages', []) %}checked{% endif %}> {{ lang }}</label>{% endfor %}
+    </div>
+    <p class="muted" style="font-size:13px">Google lookups are paid by the platform: every user's lookups still count toward PLATFORM_MONTHLY_PLACES_CAP.</p>
+    <div style="display:flex;gap:10px;margin-top:18px">
+      <button class="btn btn-ink" type="submit">Save limits</button>
+      {% if custom %}<button class="btn btn-line" type="submit" name="action" value="reset">Use plan limits again</button>{% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -125,7 +125,7 @@ def _revive_stale(active):
 @workspace_required
 def get_settings():
     ws, _ = current_workspace()
-    return jsonify({"settings": wsmod.load(ws), "languages": list(plans.get(ws.plan).languages)})
+    return jsonify({"settings": wsmod.load(ws), "languages": list(plans.for_workspace(ws).languages)})
 
 
 @bp.post("/settings")

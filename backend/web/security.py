@@ -52,6 +52,7 @@ def burn_time(pw):
 CODE_MINUTES = 10
 CODE_MAX_ATTEMPTS = 5
 CODE_RESEND_SECONDS = 60
+CODE_LIVE_MAX = 3  # codes that work at once for one purpose
 
 
 def _code_digest(user_id, purpose, code):
@@ -60,10 +61,23 @@ def _code_digest(user_id, purpose, code):
     return hmac.new(key, f"{user_id}:{purpose}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
+def _live_codes(user, purpose):
+    """Unused, unexpired codes, newest first."""
+    rows = (db.query(Token).filter(Token.user_id == user.id, Token.purpose == purpose, Token.used_at.is_(None))
+            .order_by(Token.id.desc()).limit(CODE_LIVE_MAX).all())
+    now = utcnow()
+    return [r for r in rows if r.expires_at >= now]
+
+
 def issue_code(user, purpose):
-    """Create a fresh 6-digit code (replacing any earlier unused one) and return it."""
+    """Create a fresh 6-digit code and return it. Earlier unexpired codes keep working (emails can arrive
+    late or out of order, and people type the code from whichever email they open), up to CODE_LIVE_MAX."""
     code = f"{secrets.randbelow(1_000_000):06d}"
-    db.execute(delete(Token).where(Token.user_id == user.id, Token.purpose == purpose, Token.used_at.is_(None)))
+    keep = [t.id for t in _live_codes(user, purpose)[:CODE_LIVE_MAX - 1]]
+    stale = delete(Token).where(Token.user_id == user.id, Token.purpose == purpose, Token.used_at.is_(None))
+    if keep:
+        stale = stale.where(Token.id.notin_(keep))
+    db.execute(stale)
     db.add(Token(user_id=user.id, purpose=purpose, token_hash=_code_digest(user.id, purpose, code), attempts=0,
                  expires_at=utcnow() + timedelta(minutes=CODE_MINUTES)))
     db.commit()
@@ -79,22 +93,31 @@ def seconds_until_resend(user, purpose):
 
 
 def check_code(user, purpose, code):
-    """Returns "ok", "wrong", "expired" or "locked". A correct code works once."""
-    row = db.query(Token).filter_by(user_id=user.id, purpose=purpose, used_at=None).order_by(Token.id.desc()).first()
-    if not row:
+    """Returns "ok", "wrong", "expired" or "locked". Any live code is accepted (see issue_code); a correct
+    code works once and uses up the others. Wrong tries are counted on the newest code."""
+    rows = _live_codes(user, purpose)
+    if not rows:
         return "expired"
-    if row.attempts >= CODE_MAX_ATTEMPTS:
-        return "locked"
-    if row.expires_at < utcnow():
-        return "expired"
+    newest = rows[0]
     code = "".join(ch for ch in str(code or "") if ch.isdigit())
-    if len(code) != 6 or not hmac.compare_digest(row.token_hash, _code_digest(user.id, purpose, code)):
-        row.attempts += 1
+    digest = _code_digest(user.id, purpose, code)
+    match = len(code) == 6 and next((r for r in rows if hmac.compare_digest(r.token_hash, digest)), None)
+    if not match:
+        newest.attempts += 1
+        if newest.attempts >= CODE_MAX_ATTEMPTS:
+            _expire(rows)  # too many guesses: every live code stops working, a fresh one must be sent
+            return "locked"
         db.commit()
-        return "locked" if row.attempts >= CODE_MAX_ATTEMPTS else "wrong"
-    row.used_at = utcnow()
-    db.commit()
+        return "wrong"
+    _expire(rows)
     return "ok"
+
+
+def _expire(rows):
+    now = utcnow()
+    for r in rows:
+        r.used_at = now
+    db.commit()
 
 
 # ---------- login session ----------

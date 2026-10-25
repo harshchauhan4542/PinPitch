@@ -43,7 +43,8 @@ def index():
         "gemini_month": platform_usage(db, "gemini"),
         "by_plan": by_plan, "mrr": mrr,
     }
-    return render_template("admin/index.html", rows=rows, used=used, lookups=lookups,
+    effective = {ws.id: plans.for_workspace(ws) for ws, _ in rows}
+    return render_template("admin/index.html", rows=rows, used=used, lookups=lookups, effective=effective,
                            stats=stats, plans=plans.PLANS, q=q, month=month)
 
 
@@ -58,6 +59,33 @@ def set_plan(ws_id):
         db.commit()
         flash(f"{ws.name} is now on {plans.get(plan).name}.", "ok")
     return redirect("/admin/")
+
+
+@bp.route("/workspaces/<int:ws_id>/limits", methods=["GET", "POST"])
+@admin_required
+def limits(ws_id):
+    """Set this workspace's own limits; anything left blank uses its plan's value."""
+    ws = db.get(Workspace, ws_id)
+    if not ws:
+        abort(404)
+    owner = db.get(User, ws.owner_id) if ws.owner_id else None
+    if request.method == "POST":
+        if request.form.get("action") == "reset":
+            ws.limits = {}
+            db.commit()
+            flash(f"{ws.name} is back on the {plans.get(ws.plan).name} plan's limits.", "ok")
+            return redirect("/admin/")
+        try:
+            ws.limits = plans.clean_limits({**request.form.to_dict(), "languages": request.form.getlist("languages")})
+        except ValueError:
+            flash("Limits must be whole numbers.", "error")
+            return redirect(f"/admin/workspaces/{ws_id}/limits")
+        db.commit()
+        flash(f"Saved custom limits for {ws.name}." if ws.limits else
+              f"No custom limits: {ws.name} uses the {plans.get(ws.plan).name} plan's limits.", "ok")
+        return redirect("/admin/")
+    return render_template("admin/limits.html", ws=ws, owner=owner, base=plans.get(ws.plan),
+                           custom=ws.limits or {}, fields=plans.LIMITS, languages=plans.ALL_LANGUAGES)
 
 
 EMAILS = {  # name: (heading, button text, button path); code emails have no button
