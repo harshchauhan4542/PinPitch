@@ -439,10 +439,15 @@ def export_xlsx():
         return fail("Too many downloads. Try again later.", 429)
     a = request.args
     s = wsmod.load(ws)
-    leads = WorkspaceRepo(db, ws).list_leads(status=a.get("status"), site_type=a.get("type"), q=a.get("q"),
-                                             search_id=a.get("search") or None, sort=a.get("sort", "priority"),
-                                             limit=5000)
-    data = export.export(leads, link_style=s.get("link_style", "web"))
+    repo = WorkspaceRepo(db, ws)
+    leads = repo.list_leads(status=a.get("status"), site_type=a.get("type"), q=a.get("q"),
+                            search_id=a.get("search") or None, sort=a.get("sort", "priority"), limit=5000)
+    search = repo.get_search(int(a["search"])) if (a.get("search") or "").isdigit() else None
+    title = "Leads"
+    if search:  # "Interior Designer Jaipur": the sheet tab names the search it came from
+        place = (search.get("areas") or [""])[0].split(",")[0]
+        title = " ".join(f"{search.get('category') or ''} {place}".split()).title()
+    data = export.export(leads, link_style=s.get("link_style", "web"), title=title)
     name = f"leads-{local_now():%Y%m%d-%H%M}.xlsx"
     return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

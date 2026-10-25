@@ -96,3 +96,22 @@ def test_account_deletion_removes_workspace_data(client, mock_google):
     assert client.json("POST", "/api/account/delete", {"password": "correct-horse-9"}).status_code == 200
     db.remove()
     assert db.query(User).count() == 0 and db.query(Workspace).count() == 0 and db.query(Lead).count() == 0
+
+
+def test_excel_export_has_only_the_working_columns_and_dropdowns():
+    leads = [
+        {"name": "Vistara Interior", "phone": "+91 90015 72377", "phone_digits": "919001572377", "message": "Hi Vistara",
+         "site_type": "none", "status": "new"},
+        {"name": "Aryan Interior Design", "phone": "+91 92584 04677", "phone_digits": "919258404677", "message": "Hello",
+         "site_type": "social", "status": "won"},
+    ]
+    ws = openpyxl.load_workbook(io.BytesIO(export.export(leads, title="Interior Designer Jaipur"))).active
+    assert ws.title == "Interior Designer Jaipur"
+    assert [c.value for c in ws[1]] == ["Business name", "Phone number", "Outreach message", "WhatsApp link",
+                                        "Website status", "Contacted", "Interested"]
+    assert ws["D2"].value == "Open chat" and ws["D2"].hyperlink.target.startswith("https://wa.me/919001572377")
+    assert ws["E2"].value == "No website" and ws["E3"].value == "Social page only"
+    assert ws["G3"].value == "Yes"  # a won lead is already marked interested
+    lists = {str(dv.sqref): dv.formula1 for dv in ws.data_validations.dataValidation}
+    assert lists == {"F2:F3": '"Call picked,Not picked,Not contacted"', "G2:G3": '"Yes,No"'}
+    assert len(ws.conditional_formatting) == 2
