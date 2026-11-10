@@ -14,6 +14,14 @@
 ### To do
 - [ ] **Deploy** the changes above: run `deploy\deploy.ps1` (the new `workspaces.limits` column is added
       automatically on start). Then run one live search for 2-3 businesses to check the no-website filter.
+- [ ] **Turn on "Continue with Google"**: the code is already built, it only needs Google keys. Full steps
+      in [GOOGLE_SIGNIN.md](GOOGLE_SIGNIN.md):
+  - [ ] Google Auth Platform (project `pinpitch`): Branding, Audience = External + **Publish app**,
+        scopes `openid email profile` only.
+  - [ ] Create a Web OAuth client with redirect URI
+        `https://pinpitch-419316499701.asia-southeast1.run.app/auth/google/callback`.
+  - [ ] Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env.production`, then run `deploy\deploy.ps1`.
+  - [ ] Live test: new Google signup, sign-in to an existing email account, cancel on Google's screen.
 - [ ] **Shorter website address** (`pinpitch.run.app` is not possible: Google assigns run.app names).
       Free options:
   - [ ] **https://pinpitch.web.app** via Firebase Hosting in front of Cloud Run (recommended).

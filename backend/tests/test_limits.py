@@ -1,7 +1,7 @@
 """Plan limits are enforced on the server."""
 from conftest import fake_places
 
-from web import jobs
+from web import jobs, plans
 from web.config import Config
 from web.database import db
 from web.models import PlatformUsage, Workspace
@@ -51,7 +51,7 @@ def test_monthly_google_lookup_cap_per_workspace(client, mock_google):
     client.verify()
     ws = db.query(Workspace).one()
     from web.models import Usage
-    db.add(Usage(workspace_id=ws.id, period=month_key(), metric="places", count=8))
+    db.add(Usage(workspace_id=ws.id, period=month_key(), metric="places", count=plans.PLANS["free"].places_calls_month))
     db.commit()
     sid = _search(client).json["id"]
     jobs.run(sid)

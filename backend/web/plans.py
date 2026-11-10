@@ -35,14 +35,14 @@ PLANS = {
     "free": Plan(
         id="free", name="Free", tagline="Try it on your own city",
         price_monthly=0, price_yearly=0, leads=20, max_per_search=10, concurrent_searches=1,
-        places_calls_per_search=3, rewrites=20, places_calls_month=8, languages=("English",),
+        places_calls_per_search=3, rewrites=20, places_calls_month=100, languages=("English",),
         highlights=("20 new leads a month", "Only businesses with no website", "AI-written WhatsApp messages",
                     "Follow-up reminders", "Excel export"),
     ),
     "solo": Plan(
         id="solo", name="Solo", tagline="For freelancers finding clients every week",
         price_monthly=149, price_yearly=1490, leads=120, max_per_search=30, concurrent_searches=1,
-        places_calls_per_search=6, rewrites=120, places_calls_month=30, languages=ALL_LANGUAGES, pagespeed=True,
+        places_calls_per_search=6, rewrites=120, places_calls_month=100, languages=ALL_LANGUAGES, pagespeed=True,
         highlights=("120 new leads a month", "Messages in English, Hindi and Hinglish", "Up to 30 businesses per search",
                     "120 AI rewrites a month", "Everything in Free"),
     ),
